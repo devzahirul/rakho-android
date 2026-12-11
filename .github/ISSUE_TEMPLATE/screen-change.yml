@@ -1,0 +1,32 @@
+name: Screen change or usability defect
+description: Propose an editor interaction, accessibility or localization improvement
+labels: ["design"]
+body:
+  - type: input
+    id: screen
+    attributes:
+      label: Screen numbers and route
+      placeholder: "09–10, Timeline → Captions → Edit style"
+    validations:
+      required: true
+  - type: textarea
+    id: need
+    attributes:
+      label: Creator goal and current obstacle
+      description: Explain where the user gets stuck. Include language, text size and display size if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior and edge cases
+      description: Cover cancel, empty, unavailable and TalkBack behavior. Use redacted screenshots only.
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: How to verify the change
+      description: List observable pass conditions and any before and after comparisons.
+    validations:
+      required: true

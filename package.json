@@ -1,0 +1,21 @@
+{
+  "name": "rakho-android-design",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rebuild and verify the reference designs for Rakho",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node tools/verify.cjs",
+    "design:render": "node design/Source/render.cjs png boards",
+    "design:pack": "node design/Source/pack.cjs && node tools/archives.cjs"
+  },
+  "devDependencies": {
+    "lucide": "1.8.0",
+    "playwright": "1.62.1",
+    "sharp": "0.35.5",
+    "jszip": "3.10.1",
+    "marked": "17.0.5"
+  }
+}

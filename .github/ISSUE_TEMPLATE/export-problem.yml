@@ -1,0 +1,45 @@
+name: Export or recovery problem
+description: Report a failed render, incorrect resume, missing output or A/V drift
+labels: ["bug", "export", "quality"]
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic clips and redacted evidence. Omit personal footage, names, account details, paths and unrestricted logs.
+  - type: input
+    id: build
+    attributes:
+      label: Build, Android version and phone model
+      placeholder: "Commit, OS, phone model, available storage"
+    validations:
+      required: true
+  - type: textarea
+    id: project
+    attributes:
+      label: Project and output settings
+      description: Include clip order, durations, codecs, resolution, fps and which effects were on.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps, expected result and actual result
+      description: Include failure time, last verified section, prior retries and whether original files or the draft were affected.
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Most serious impact
+      options:
+        - "Draft or input lost"
+        - "Corruption or timing error"
+        - "Cannot export"
+        - "Interrupted work incorrectly reused or discarded"
+        - "Unexpected output or unclear status"
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Redacted evidence
+      description: Add a minimal synthetic fixture, error code and timing measurements if available.
