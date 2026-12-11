@@ -1,0 +1,23 @@
+# Local builds and media
+.gradle/
+.kotlin/
+.idea/
+**/build/
+**/node_modules/
+*.iml
+local.properties
+**/.env*
+*.jks
+*.keystore
+*.p12
+*.pem
+*.hprof
+*.apk
+*.aab
+*.mp4
+*.mov
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+/release-assets/
