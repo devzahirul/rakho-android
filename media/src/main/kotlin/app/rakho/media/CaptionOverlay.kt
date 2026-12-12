@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -62,7 +63,7 @@ class CaptionOverlay(
             .setAlignment(Layout.Alignment.ALIGN_CENTER)
             .setLineSpacing(0f, 1.15f)
             .setIncludePad(true)
-            .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+            .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
             .build()
         val top = (height * caption.style.verticalPosition - layout.height / 2f).coerceIn(0f, (height - layout.height).toFloat())
         val left = (width - maxWidth) / 2f

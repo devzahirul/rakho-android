@@ -68,7 +68,9 @@ class Mp4Assembler(private val context: Context) {
 
         val audioReader = TrackReader.open(context, audio, "audio/")
         val videoFormat = TrackReader.open(context, sections.first().file, "video/").use { it.format }
+        // Separate buffers: audio is drained between reading and writing each video sample.
         val buffer = ByteBuffer.allocateDirect(MAX_SAMPLE_BYTES)
+        val audioBuffer = ByteBuffer.allocateDirect(MAX_AUDIO_SAMPLE_BYTES)
         var videoSamples = 0
         var audioSamples = 0
         val endUs = rate.startUs(totalFrames)
@@ -76,7 +78,11 @@ class Mp4Assembler(private val context: Context) {
 
         run {
             // The muxer owns and closes the stream; durability is enforced afterwards by syncFile.
-            val muxer = Mp4Muxer.Builder(SeekableMuxerOutput.of(FileOutputStream(output))).build()
+            // Batching off (also the default): each sample is written before writeSampleData
+            // returns, so buffers may be reused. With batching on they could not be.
+            val muxer = Mp4Muxer.Builder(SeekableMuxerOutput.of(FileOutputStream(output)))
+                .setSampleBatchingEnabled(false)
+                .build()
             try {
                 val videoTrack = muxer.addTrack(videoFormat)
                 val audioTrack = muxer.addTrack(audioReader.format.buildUpon().setEncoderDelay(0).setEncoderPadding(0).build())
@@ -102,7 +108,7 @@ class Mp4Assembler(private val context: Context) {
                             first = false
                             val pts = rate.startUs(section.startFrame + local)
                             // Interleave: write audio up to this point of the timeline first.
-                            audioSamples += drainAudio(audioReader, muxer, audioTrack, buffer, untilUs = pts, delayUs = delayUs)
+                            audioSamples += drainAudio(audioReader, muxer, audioTrack, audioBuffer, untilUs = pts, delayUs = delayUs)
                             muxer.writeSampleData(videoTrack, buffer, BufferInfo(pts, size, if (reader.isSync) C.BUFFER_FLAG_KEY_FRAME else 0))
                             videoSamples++
                             reader.advance()
@@ -113,7 +119,7 @@ class Mp4Assembler(private val context: Context) {
                         }
                     }
                 }
-                audioSamples += drainAudio(audioReader, muxer, audioTrack, buffer, untilUs = Long.MAX_VALUE, delayUs = delayUs)
+                audioSamples += drainAudio(audioReader, muxer, audioTrack, audioBuffer, untilUs = Long.MAX_VALUE, delayUs = delayUs)
                 muxer.writeSampleData(videoTrack, EMPTY, BufferInfo(endUs, 0, C.BUFFER_FLAG_END_OF_STREAM))
                 muxer.writeSampleData(audioTrack, EMPTY, BufferInfo(endUs, 0, C.BUFFER_FLAG_END_OF_STREAM))
             } finally {
@@ -144,6 +150,7 @@ class Mp4Assembler(private val context: Context) {
 
     companion object {
         private const val MAX_SAMPLE_BYTES = 8 * 1024 * 1024
+        private const val MAX_AUDIO_SAMPLE_BYTES = 64 * 1024
         private val EMPTY: ByteBuffer = ByteBuffer.allocateDirect(0)
 
         /** Container timestamps may round down by a few microseconds; never more than half a frame. */

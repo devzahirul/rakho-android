@@ -21,6 +21,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+    // MigrationTestHelper reads exported schemas as test assets.
+    sourceSets.getByName("test").assets.directories += "$projectDir/schemas"
     lint {
         warningsAsErrors = true
         abortOnError = true

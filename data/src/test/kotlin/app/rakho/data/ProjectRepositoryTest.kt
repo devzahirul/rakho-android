@@ -4,6 +4,8 @@ import app.rakho.domain.model.Aspect
 import app.rakho.domain.render.OutputProfile
 import app.rakho.domain.render.Quality
 import com.google.common.truth.Truth.assertThat
+import androidx.room.execSQL
+import androidx.room.useWriterConnection
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -44,9 +46,13 @@ class ProjectRepositoryTest {
     @Test
     fun `a failed write reports Failed, never Saved, and leaves the draft intact`() = runTest {
         val draft = repo.create("p1", "x", timelineOf(30))
-        db.close() // simulate the database becoming unwritable
+        // Make every revision insert fail inside SQLite, as a full disk or I/O error would.
+        db.useWriterConnection<Unit> { it.execSQL("CREATE TRIGGER fail BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT, 'disk full'); END") }
         val result = repo.commit("p1", draft.revision.id, timelineOf(60), "a")
         assertThat(result).isInstanceOf(SaveResult.Failed::class.java)
+        // Nothing was committed: the project still points at the first revision.
+        assertThat(repo.load("p1")!!.revision.id).isEqualTo(draft.revision.id)
+        assertThat(repo.load("p1")!!.timeline.durationFrames).isEqualTo(30)
     }
 
     @Test
