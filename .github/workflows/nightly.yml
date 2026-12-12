@@ -51,18 +51,10 @@ jobs:
         api: [29, 36]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/emulator-host
+      - uses: ./.github/actions/gradle-setup
         with:
-          distribution: temurin
           java-version: "21"
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
       - uses: ./.github/actions/fixture-tools
         with:
           python-version: "3.13"
@@ -70,7 +62,7 @@ jobs:
         run: python tools/fixture/generate.py --out fixtures/dhaka-diaries-720 --width 720 --height 1280 --no-reference
       - name: Build test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest
-      - name: Export on the emulator and pull the results
+      - name: Standard and rescued exports on the emulator
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
           api-level: ${{ matrix.api }}

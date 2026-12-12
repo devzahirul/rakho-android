@@ -1,0 +1,58 @@
+name: Preview feedback
+description: Report what happened when you tried a preview build.
+title: "[Preview] "
+labels: ["preview-feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Please use synthetic or non-private footage in anything you attach,
+        and leave out file names, locations and faces you would not share publicly.
+  - type: input
+    id: version
+    attributes:
+      label: Preview version
+      description: Shown in the preview release title or Settings, e.g. 0.1.42
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: e.g. Samsung Galaxy A14, Android 14
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Starting or opening a project
+        - Importing or relinking clips
+        - Timeline, trim, split or undo
+        - Bangla captions
+        - Music and audio
+        - Export
+        - Export Rescue (resume after a failure)
+        - Saving to the gallery or sharing
+        - Settings or anything else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps help most. Include the export time shown on screen if it is about exporting.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: How bad is it?
+      options:
+        - Lost a draft or a finished video
+        - Blocked me from finishing
+        - Annoying but I could continue
+        - Suggestion
+    validations:
+      required: true

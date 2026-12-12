@@ -1,0 +1,127 @@
+package app.rakho.media
+
+import androidx.test.core.app.ApplicationProvider
+import app.rakho.domain.render.OutputProfile
+import app.rakho.domain.time.FrameRate
+import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Assembles real H.264 sections and a continuous AAC mix with the production assembler and
+ * checks the result with the independent frame/flash/click verifier.
+ */
+@RunWith(RobolectricTestRunner::class)
+class Mp4AssemblerTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val rate = FrameRate.FPS_30
+
+    @Before
+    fun fixture() = Fixture.require()
+
+    private fun sections(order: List<Int> = (0..9).toList()) =
+        order.mapIndexed { slot, i -> SectionFile(Fixture.section(i), slot * 120L, 120) }
+
+    @Test
+    fun `assembled sections pass the full verifier`() {
+        val out = tmp.newFile("assembled.mp4")
+        val report = Mp4Assembler(context).assemble(sections(), java.io.File(Fixture.rescue, "mix.m4a"), rate, 1200, out)
+        assertThat(report.videoSamples).isEqualTo(1200)
+        assertThat(report.audioEncoderDelaySamples).isEqualTo(1024)
+        val (code, output) = Fixture.verify(out)
+        assertThat(output).contains("PASS")
+        assertThat(code).isEqualTo(0)
+    }
+
+    @Test
+    fun `the priming correction removes a 21 ms audio lead`() {
+        // Control experiment: the same join without the encoder-delay shift. 1,024 samples at
+        // 48 kHz is 21.3 ms, under the one-frame gate, so compare the measured offsets directly.
+        val mix = java.io.File(Fixture.rescue, "mix.m4a")
+        val corrected = tmp.newFile("corrected.mp4").also { Mp4Assembler(context).assemble(sections(), mix, rate, 1200, it) }
+        val raw = tmp.newFile("raw.mp4").also { Mp4Assembler(context).assembleWithoutPrimingCorrection(sections(), mix, rate, 1200, it) }
+        val good = meanOffsetMs(corrected)
+        val bad = meanOffsetMs(raw)
+        assertThat(kotlin.math.abs(good)).isLessThan(3.0)
+        assertThat(bad - good).isWithin(3.0).of(21.3)
+    }
+
+    private fun meanOffsetMs(file: java.io.File): Double {
+        val json = java.io.File(file.path + ".json")
+        Fixture.verify(file, "--json", json.path)
+        val text = json.readText()
+        return Regex("\"mean\": (-?[0-9.]+)").find(text.substringAfter("av_offset_ms"))!!.groupValues[1].toDouble()
+    }
+
+    @Test
+    fun `swapped sections assemble but fail verification`() {
+        val out = tmp.newFile("swapped.mp4")
+        Mp4Assembler(context).assemble(sections(listOf(0, 1, 3, 2, 4, 5, 6, 7, 8, 9)), java.io.File(Fixture.rescue, "mix.m4a"), rate, 1200, out)
+        val (code, output) = Fixture.verify(out)
+        assertThat(code).isEqualTo(1)
+        assertThat(output).contains("index 360 after 239")
+    }
+
+    @Test
+    fun `a gap in the sections is refused before writing`() {
+        val gap = sections().filterNot { it.startFrame == 480L }
+        val e = assertThrows(AssemblyException::class.java) {
+            Mp4Assembler(context).assemble(gap, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1200, tmp.newFile())
+        }
+        assertThat(e.reason).isEqualTo(AssemblyException.Reason.GAP)
+    }
+
+    @Test
+    fun `a section claiming the wrong length is refused`() {
+        val wrong = sections().toMutableList().apply { this[9] = this[9].copy(frames = 119) }
+        val e = assertThrows(AssemblyException::class.java) {
+            Mp4Assembler(context).assemble(wrong, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1199, tmp.newFile())
+        }
+        assertThat(e.reason).isEqualTo(AssemblyException.Reason.FRAME_MISMATCH)
+    }
+
+    @Test
+    fun `section verifier accepts real sections and rejects a wrong range length`() {
+        val profile = OutputProfile(width = 270, height = 480, videoBitrate = 1_000_000)
+        val verifier = SectionVerifier(context)
+        val ok = verifier.check(Fixture.section(8), 120, profile)
+        assertThat(ok).isInstanceOf(SectionCheck.Valid::class.java)
+        assertThat(verifier.check(Fixture.section(8), 121, profile)).isInstanceOf(SectionCheck.Invalid::class.java)
+        assertThat(verifier.check(Fixture.section(8), 120, profile.copy(width = 272))).isInstanceOf(SectionCheck.Invalid::class.java)
+        // Same encoder settings give the same codec configuration in every section.
+        val configs = (0..9).map { (verifier.check(Fixture.section(it), 120, profile) as SectionCheck.Valid).codecConfigDigest }.toSet()
+        assertThat(configs).hasSize(1)
+    }
+
+    @Test
+    fun `a torn section file is rejected by the store and leaves no committed file`() {
+        val root = tmp.newFolder("store")
+        val store = SectionStore(root, SectionVerifier(context))
+        val profile = OutputProfile(width = 270, height = 480, videoBitrate = 1_000_000)
+        val plan = app.rakho.domain.render.SectionPlan(3, app.rakho.domain.time.FrameRange(360, 480), emptyList(), emptyList(), "digest")
+        val bytes = Fixture.section(3).readBytes()
+        store.partFile("job", 3).writeBytes(bytes.copyOf(bytes.size / 2))
+        val torn = store.commit("job", plan, profile)
+        assertThat(torn).isInstanceOf(SectionStore.CommitResult.Rejected::class.java)
+        assertThat(store.jobDir("job").list()).isEmpty()
+
+        store.partFile("job", 3).writeBytes(bytes)
+        val ok = store.commit("job", plan, profile) as SectionStore.CommitResult.Committed
+        assertThat(store.jobDir("job").list()).asList().containsExactly("section-003.mp4")
+        // Reconcile after a restart: an orphan .part is removed; a corrupted committed file is detected.
+        store.partFile("job", 4).writeBytes(bytes)
+        val checks = store.reconcile("job", mapOf(ok.fileName to ok.section))
+        assertThat(checks[3]).isEqualTo(app.rakho.domain.render.FileCheck.OK)
+        assertThat(store.jobDir("job").list()).asList().containsExactly("section-003.mp4")
+        store.file("job", ok.fileName).appendBytes(byteArrayOf(1))
+        assertThat(store.reconcile("job", mapOf(ok.fileName to ok.section))[3]).isEqualTo(app.rakho.domain.render.FileCheck.CHECKSUM_MISMATCH)
+    }
+}

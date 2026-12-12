@@ -4,6 +4,7 @@ plugins {
     `java-library`
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kover)
 }
 
 java {
@@ -22,4 +23,24 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+}
+
+// The domain holds every editing and recovery rule, so CI requires every line to be executed
+// by a test. Branch coverage is a ratchet at the measured level: most remaining branches are
+// compiler-generated equals/hashCode/copy code of data classes, which Kover cannot exclude.
+// Raise the branch bound whenever it improves; never lower it.
+kover {
+    reports {
+        filters {
+            excludes {
+                classes("*\$\$serializer", "*\$Companion")
+            }
+        }
+        verify {
+            rule("domain is fully covered") {
+                bound { minValue = 100; coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE }
+                bound { minValue = 65; coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH }
+            }
+        }
+    }
 }

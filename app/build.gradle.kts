@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kover)
 }
 
 android {
@@ -20,7 +21,18 @@ android {
     // Release signing comes only from the protected release workflow environment.
     // Pull requests never see these values, so their release builds stay unsigned.
     val keystore = System.getenv("RAKHO_UPLOAD_KEYSTORE")
+    // Preview builds for testers: signed with a dedicated preview key when the workflow provides
+    // one, so each new preview installs over the last. Without it they fall back to the debug key.
+    val previewKeystore = System.getenv("RAKHO_PREVIEW_KEYSTORE")
     signingConfigs {
+        if (previewKeystore != null) {
+            create("preview") {
+                storeFile = file(previewKeystore)
+                storePassword = System.getenv("RAKHO_PREVIEW_STORE_PASSWORD")
+                keyAlias = System.getenv("RAKHO_PREVIEW_KEY_ALIAS")
+                keyPassword = System.getenv("RAKHO_PREVIEW_KEY_PASSWORD")
+            }
+        }
         if (keystore != null) {
             create("upload") {
                 storeFile = file(keystore)
@@ -41,7 +53,18 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystore != null) signingConfig = signingConfigs.getByName("upload")
         }
+        // Release code and shrinking, installable beside Play builds, for tester feedback.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += "release"
+            signingConfig = if (previewKeystore != null) signingConfigs.getByName("preview") else signingConfigs.getByName("debug")
+        }
     }
+
+    // Preview uses the release build hooks: no failure injection.
+    sourceSets.getByName("preview").kotlin.directories += "src/release/kotlin"
 
     buildFeatures {
         compose = true
