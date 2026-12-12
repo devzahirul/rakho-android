@@ -86,7 +86,6 @@ android {
         checkDependencies = true
         // Newer dependency versions are tracked by Dependabot, not by failing every build.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
-        sarifReport = true
     }
 
     packaging {
@@ -111,8 +110,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -121,6 +120,7 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.transformer)
+    implementation(libs.media3.ui.compose)
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 

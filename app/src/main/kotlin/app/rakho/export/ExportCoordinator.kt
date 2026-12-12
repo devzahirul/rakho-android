@@ -90,6 +90,13 @@ class ExportCoordinator(
     suspend fun run(jobId: String): RunOutcome {
         val initial = exports.get(jobId) ?: return RunOutcome.NOT_OWNER
         if (initial.state.isTerminal) return if (initial.state == JobState.COMPLETED) RunOutcome.COMPLETED else RunOutcome.CANCELLED
+        // Stopped jobs continue only through resume(), which starts a new attempt.
+        when (initial.state) {
+            JobState.PAUSED -> return RunOutcome.PAUSED
+            JobState.NEEDS_INPUT -> return RunOutcome.NEEDS_INPUT
+            JobState.FAILED -> return RunOutcome.FAILED
+            else -> Unit
+        }
         val attempt = initial.attemptId
         if (!exports.claimLease(jobId, attempt, owner, LeasePolicy.DURATION_MS)) return RunOutcome.NOT_OWNER
         return try {

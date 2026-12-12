@@ -157,7 +157,7 @@ internal class TrackReader private constructor(private val extractor: MediaExtra
     val format: Format = MediaFormatUtil.createFormatFromMediaFormat(mediaFormat)
 
     /** Priming samples the container's edit list asks players to skip. */
-    val encoderDelay: Int = if (mediaFormat.containsKey(MediaFormat.KEY_ENCODER_DELAY)) mediaFormat.getInteger(MediaFormat.KEY_ENCODER_DELAY) else 0
+    val encoderDelay: Int = if (mediaFormat.containsKey(ENCODER_DELAY)) mediaFormat.getInteger(ENCODER_DELAY) else 0
 
     var ended = false
         private set
@@ -183,6 +183,12 @@ internal class TrackReader private constructor(private val extractor: MediaExtra
     override fun close() = extractor.release()
 
     companion object {
+        /**
+         * MediaFormat.KEY_ENCODER_DELAY's value. The constant is API 30, but the key is a plain
+         * string that MediaExtractorCompat sets on every release, including API 29.
+         */
+        private const val ENCODER_DELAY = "encoder-delay"
+
         fun open(context: Context, file: File, mimePrefix: String): TrackReader {
             val extractor = MediaExtractorCompat(context)
             extractor.setDataSource(file.absolutePath)

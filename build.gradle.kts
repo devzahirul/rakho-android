@@ -8,3 +8,16 @@ plugins {
     alias(libs.plugins.room) apply false
     alias(libs.plugins.kover) apply false
 }
+
+// CI logs must show why a test failed: full stack traces, causes and standard streams.
+subprojects {
+    tasks.withType<Test>().configureEach {
+        testLogging {
+            events("failed", "skipped")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showCauses = true
+            showStackTraces = true
+            showStandardStreams = false
+        }
+    }
+}

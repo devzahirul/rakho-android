@@ -6,6 +6,8 @@ import app.rakho.data.ProjectRepository
 import app.rakho.data.RakhoDatabase
 import app.rakho.data.SourceRepository
 import app.rakho.export.ExportCoordinator
+import app.rakho.export.ExportLauncher
+import app.rakho.settings.Preferences
 import app.rakho.media.GalleryPublisher
 import app.rakho.media.MediaRenderer
 import app.rakho.media.SectionStore
@@ -18,7 +20,8 @@ import java.io.File
 
 /** Application-wide objects, created once. Constructor wiring keeps every dependency explicit and testable. */
 class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.open(context)) {
-    private val app = context.applicationContext
+    val appContext: Context = context.applicationContext
+    private val app = appContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val projects = ProjectRepository(database)
     val sources = SourceRepository(database)
@@ -30,4 +33,8 @@ class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.ope
     val sectionStore = SectionStore(File(app.filesDir, "exports"), SectionVerifier(app))
     val publisher = GalleryPublisher(app.contentResolver)
     val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher)
+    val preferences = Preferences(app)
+
+    /** Created on first use from the main thread (it observes the process lifecycle). */
+    val launcher: ExportLauncher by lazy { ExportLauncher(app, this) }
 }

@@ -1,0 +1,247 @@
+package app.rakho.ui.editor
+
+import android.content.Intent
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.CompositionPlayer
+import app.rakho.AppGraph
+import app.rakho.data.GrantState
+import app.rakho.data.SaveResult
+import app.rakho.domain.edit.EditEffects
+import app.rakho.domain.edit.EditHistory
+import app.rakho.domain.edit.EditResult
+import app.rakho.domain.edit.IdGenerator
+import app.rakho.domain.edit.TimelineEditor
+import app.rakho.domain.model.Canvas
+import app.rakho.domain.model.CaptionStyle
+import app.rakho.domain.model.ClipId
+import app.rakho.domain.model.Look
+import app.rakho.domain.model.MusicTrack
+import app.rakho.domain.model.SourceId
+import app.rakho.domain.model.SourceInfo
+import app.rakho.domain.model.Timeline
+import app.rakho.domain.render.OutputProfile
+import app.rakho.domain.render.Quality
+import app.rakho.domain.time.FrameRange
+import app.rakho.media.ProbeResult
+import app.rakho.media.RenderGraph
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.UUID
+
+enum class SaveStatus { SAVED, SAVING, FAILED }
+
+data class EditorState(
+    val loading: Boolean = true,
+    val name: String = "",
+    val timeline: Timeline = Timeline(),
+    val sources: Map<SourceId, SourceInfo> = emptyMap(),
+    val missingSources: Set<SourceId> = emptySet(),
+    val playhead: Long = 0,
+    val playing: Boolean = false,
+    val selected: Int = 0,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val save: SaveStatus = SaveStatus.SAVED,
+    /** Shown after an edit that moved, shortened or removed captions. */
+    val effects: EditEffects? = null,
+    val rejection: String? = null,
+)
+
+/**
+ * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
+ * appears; a failed write keeps the edit on screen and offers retry. The preview plays the
+ * same Media3 composition the exporter encodes, so cuts, looks, framing and captions match.
+ */
+@OptIn(UnstableApi::class)
+class EditorViewModel(private val graph: AppGraph, val projectId: String) : ViewModel() {
+    private val _state = MutableStateFlow(EditorState())
+    val state: StateFlow<EditorState> = _state
+
+    private var history = EditHistory(Timeline())
+    private var revisionId = 0L
+    private var uris: MutableMap<SourceId, Uri> = mutableMapOf()
+    private val saveLock = Mutex()
+    private var ticker: Job? = null
+    private val editor = TimelineEditor({ _state.value.sources[it] }, IdGenerator { UUID.randomUUID().toString() })
+
+    val player: CompositionPlayer = CompositionPlayer.Builder(graph.appContext).build().apply {
+        addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                _state.update { it.copy(playing = isPlaying) }
+                if (isPlaying) startTicker() else ticker?.cancel()
+            }
+        })
+    }
+
+    init {
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        val draft = graph.projects.load(projectId) ?: return
+        revisionId = draft.revision.id
+        history = EditHistory(draft.timeline)
+        val entities = graph.sources.entities(draft.timeline.sourceIds)
+        uris = entities.associate { SourceId(it.id) to Uri.parse(it.uri) }.toMutableMap()
+        val missing = entities.filter { it.grant == GrantState.MISSING || it.grant == GrantState.REVOKED }.map { SourceId(it.id) }.toSet()
+        _state.update {
+            it.copy(loading = false, name = draft.project.name, timeline = draft.timeline,
+                sources = graph.sources.infos(draft.timeline.sourceIds), missingSources = missing)
+        }
+        refreshPreview()
+    }
+
+    private fun refreshPreview() {
+        val t = _state.value.timeline
+        if (t.clips.isEmpty() || t.sourceIds.any { it !in uris }) return
+        val profile = OutputProfile.of(Quality.P720, t.canvas.aspect)
+        val position = t.rate.startUs(_state.value.playhead.coerceAtMost((t.durationFrames - 1).coerceAtLeast(0))) / 1000
+        player.setComposition(RenderGraph({ uris.getValue(it) }).full(t, profile), position)
+        player.prepare()
+    }
+
+    private fun startTicker() {
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (isActive) {
+                val t = _state.value.timeline
+                val frame = t.rate.frameAt(player.currentPosition.coerceAtLeast(0) * 1000).coerceAtMost((t.durationFrames - 1).coerceAtLeast(0))
+                _state.update { it.copy(playhead = frame, selected = t.clipIndexAt(frame).coerceAtLeast(0)) }
+                delay(50)
+            }
+        }
+    }
+
+    // ---- Playback ------------------------------------------------------------------------
+
+    fun togglePlay() = if (player.isPlaying) player.pause() else player.play()
+
+    fun seek(frame: Long) {
+        val t = _state.value.timeline
+        val f = frame.coerceIn(0, (t.durationFrames - 1).coerceAtLeast(0))
+        player.seekTo(t.rate.startUs(f) / 1000)
+        _state.update { it.copy(playhead = f, selected = t.clipIndexAt(f).coerceAtLeast(0)) }
+    }
+
+    fun step(frames: Long) = seek(_state.value.playhead + frames)
+
+    fun select(index: Int) {
+        val t = _state.value.timeline
+        if (index in t.clips.indices) seek(t.clipRange(index).start)
+    }
+
+    // ---- Edits ---------------------------------------------------------------------------
+
+    private val selectedClip: ClipId? get() = _state.value.timeline.clips.getOrNull(_state.value.selected)?.id
+
+    fun split() = apply("split") { editor.split(it, _state.value.playhead) }
+    fun delete() = selectedClip?.let { id -> apply("delete clip") { editor.removeClip(it, id) } }
+    fun trim(sourceStartUs: Long, frames: Long) = selectedClip?.let { id -> apply("trim") { editor.trim(it, id, sourceStartUs, frames) } }
+    fun setVolume(volume: Float, muted: Boolean) = selectedClip?.let { id -> apply("volume") { editor.setVolume(it, id, volume, muted) } }
+    fun setLook(look: Look?, all: Boolean) = selectedClip?.let { id -> apply("look") { editor.setLook(it, id, look, all) } }
+    fun setCanvas(canvas: Canvas) = apply("canvas") { editor.setCanvas(it, canvas) }
+    fun addCaption(text: String, seconds: Float) = apply("caption") {
+        val start = _state.value.playhead
+        val end = (start + (seconds * it.rate.numerator / it.rate.denominator).toLong()).coerceAtMost(it.durationFrames)
+        editor.addCaption(it, FrameRange(start, end), text)
+    }
+    fun removeCaption(index: Int) = _state.value.timeline.captions.getOrNull(index)?.let { c -> apply("remove caption") { editor.removeCaption(it, c.id) } }
+    fun styleCaptions(style: CaptionStyle) = apply("caption style") { editor.styleAllCaptions(it, style) }
+    fun setMusicGain(gain: Float) = _state.value.timeline.music?.let { m -> apply("music volume") { editor.setMusic(it, m.copy(gain = gain)) } }
+    fun removeMusic() = apply("remove music") { editor.setMusic(it, null) }
+
+    /** Adds a picked audio file as the music bed. */
+    fun pickMusic(uri: Uri) {
+        viewModelScope.launch {
+            val grant = try {
+                graph.appContext.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                GrantState.PERSISTED
+            } catch (_: SecurityException) {
+                GrantState.TEMPORARY
+            }
+            val probe = graph.prober.probe(SourceId(UUID.randomUUID().toString()), uri) as? ProbeResult.Readable ?: run {
+                _state.update { it.copy(rejection = "unreadable audio") }
+                return@launch
+            }
+            graph.sources.save(probe.info, uri.toString(), probe.displayName, probe.mimeType, grant)
+            uris[probe.info.id] = uri
+            _state.update { it.copy(sources = it.sources + (probe.info.id to probe.info)) }
+            apply("music") { editor.setMusic(it, MusicTrack(probe.info.id)) }
+        }
+    }
+
+    fun undo() = move(history.undo(), "undo")
+    fun redo() = move(history.redo(), "redo")
+    fun dismissMessages() = _state.update { it.copy(effects = null, rejection = null) }
+
+    private fun apply(label: String, edit: (Timeline) -> EditResult) {
+        when (val r = edit(history.current)) {
+            is EditResult.Rejected -> _state.update { it.copy(rejection = r.reason.toString()) }
+            is EditResult.Applied -> {
+                val e = r.effects
+                val notable = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size > 0
+                move(history.commit(r.timeline), label, if (notable) e else null)
+            }
+        }
+    }
+
+    private fun move(next: EditHistory, label: String, effects: EditEffects? = null) {
+        if (next === history) return
+        history = next
+        _state.update {
+            it.copy(timeline = next.current, canUndo = next.canUndo, canRedo = next.canRedo, effects = effects, rejection = null,
+                save = SaveStatus.SAVING, playhead = it.playhead.coerceAtMost((next.current.durationFrames - 1).coerceAtLeast(0)))
+        }
+        refreshPreview()
+        persist(label)
+    }
+
+    /** Saves the current timeline. Serialized so revisions are written in order. */
+    fun persist(label: String = "retry") {
+        viewModelScope.launch {
+            saveLock.withLock {
+                val timeline = history.current
+                when (val r = graph.projects.commit(projectId, revisionId, timeline, label)) {
+                    is SaveResult.Saved -> {
+                        revisionId = r.revisionId
+                        if (history.current == timeline) _state.update { it.copy(save = SaveStatus.SAVED) }
+                    }
+                    is SaveResult.Conflict, SaveResult.ProjectMissing, is SaveResult.Failed -> _state.update { it.copy(save = SaveStatus.FAILED) }
+                }
+                graph.projects.pruneHistory(projectId, graph.preferences.historyToKeep)
+            }
+        }
+    }
+
+    /** Starts (or returns the open) export job for the saved revision. */
+    fun export(quality: Quality, rescue: Boolean, onJob: (String) -> Unit) {
+        viewModelScope.launch {
+            saveLock.withLock {
+                if (_state.value.save != SaveStatus.SAVED) return@launch
+                val t = history.current
+                val started = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(), projectId,
+                    revisionId, OutputProfile.of(quality, t.canvas.aspect), t.durationFrames, rescue)
+                player.pause()
+                graph.launcher.start(started.job.id)
+                onJob(started.job.id)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        ticker?.cancel()
+        player.release()
+    }
+}
