@@ -13,15 +13,22 @@ adb wait-for-device
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-adb shell chmod -R o+rX "$remote"
 
-./gradlew --console=plain connectedDebugAndroidTest \
+adb logcat -c || true
+if ! ./gradlew --console=plain connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest \
-  -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"
+  -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then
+  python3 tools/ci/print_test_failures.py 'app/build/outputs/androidTest-results/**/*.xml'
+  echo "::group::logcat (errors and the app)"
+  adb logcat -d '*:E' | tail -200 || true
+  echo "::endgroup::"
+  exit 1
+fi
 
-# The test copies its results into the app's external files directory.
+# The test leaves its results in app-private storage; run-as reads them from the debug build.
 for name in standard.mp4 rescued.mp4 rescue.json; do
-  adb pull "/sdcard/Android/data/$pkg/files/$name" "$out/$name" > /dev/null
+  adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
+  test -s "$out/$name" || { echo "::error::missing $name from the device"; exit 1; }
 done
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true

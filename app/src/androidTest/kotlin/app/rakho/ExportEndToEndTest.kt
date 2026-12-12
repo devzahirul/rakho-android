@@ -42,11 +42,23 @@ class ExportEndToEndTest {
     private val graph = context.graph
     private val args = InstrumentationRegistry.getArguments()
 
+    /**
+     * Copies the pushed fixture into app storage through the instrumentation's shell identity:
+     * apps may not read /data/local/tmp directly under SELinux, but the shell can.
+     */
     private fun fixtureDir(): File {
-        val dir = File(args.getString("fixtureDir") ?: "/data/local/tmp/rakho-fixture")
-        assumeTrue("fixture not pushed to $dir", File(dir, "project.json").canRead())
-        return dir
+        val remote = args.getString("fixtureDir") ?: "/data/local/tmp/rakho-fixture"
+        val local = File(context.filesDir, "fixture-src").apply { deleteRecursively(); mkdirs() }
+        val listing = shell("ls $remote").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        assumeTrue("fixture not pushed to $remote", "project.json" in listing)
+        for (name in listing) File(local, name).outputStream().use { out -> shellStream("cat $remote/$name").use { it.copyTo(out) } }
+        return local
     }
+
+    private fun shellStream(command: String): java.io.InputStream =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command))
+
+    private fun shell(command: String): String = shellStream(command).bufferedReader().readText()
 
     private fun importFixture(dir: File): Pair<String, Timeline> = runBlocking {
         val project = JSONObject(File(dir, "project.json").readText())
@@ -79,8 +91,9 @@ class ExportEndToEndTest {
         return OutputProfile(width = w, height = h, videoBitrate = (w.toLong() * h * 6).toInt().coerceAtLeast(1_000_000))
     }
 
+    /** Results go to app-private storage; the CI script reads them with `run-as`. */
     private fun pullable(name: String, uri: String) {
-        val out = File(context.getExternalFilesDir(null), name)
+        val out = File(File(context.filesDir, "e2e").apply { mkdirs() }, name)
         context.contentResolver.openInputStream(Uri.parse(uri))!!.use { input -> out.outputStream().use { input.copyTo(it) } }
     }
 
@@ -119,7 +132,7 @@ class ExportEndToEndTest {
         assertEquals(JobState.COMPLETED, done.state)
         pullable("rescued.mp4", done.outputUri!!)
         // Report what was reused for the evidence artifact.
-        File(context.getExternalFilesDir(null), "rescue.json").writeText(
+        File(File(context.filesDir, "e2e").apply { mkdirs() }, "rescue.json").writeText(
             JSONObject(mapOf("reusedSections" to before.size, "verifiedBeforeResume" to failed.verifiedFrames,
                 "failureFrame" to failed.failure!!.frame, "attempts" to done.attemptNumber)).toString(),
         )

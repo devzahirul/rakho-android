@@ -35,7 +35,12 @@ sealed interface ProbeResult {
 class SourceProber(private val context: Context) {
 
     suspend fun probe(id: SourceId, uri: Uri): ProbeResult = withContext(Dispatchers.IO) {
-        val (name, size) = try {
+        // File URIs (app-private compatibility copies, test fixtures) have no provider to query.
+        val (name, size) = if (uri.scheme == "file") {
+            val f = java.io.File(uri.path ?: "")
+            if (!f.isFile) return@withContext ProbeResult.Missing
+            f.name to f.length()
+        } else try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst()) c.getString(0) to (if (c.isNull(1)) 0L else c.getLong(1)) else null
             } ?: return@withContext ProbeResult.Missing
@@ -44,7 +49,7 @@ class SourceProber(private val context: Context) {
         }
         val extractor = MediaExtractorCompat(context)
         try {
-            extractor.setDataSource(context, uri, null)
+            if (uri.scheme == "file") extractor.setDataSource(uri.path!!) else extractor.setDataSource(context, uri, null)
         } catch (_: FileNotFoundException) {
             extractor.release()
             return@withContext ProbeResult.Missing
