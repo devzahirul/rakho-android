@@ -72,6 +72,10 @@ class MediaRenderer(private val context: Context) {
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .setEncoderFactory(factory)
+                    // Encode portrait frames as portrait. By default Transformer encodes them
+                    // landscape with a rotation flag, which CI's emulator run showed and which
+                    // the exports must not do: Rakho publishes upright pixels.
+                    .setPortraitEncodingEnabled(true)
                     .build()
                 val poll = launch {
                     val holder = ProgressHolder()

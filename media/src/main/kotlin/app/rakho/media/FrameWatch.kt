@@ -25,7 +25,7 @@ open class FrameWatch(
     val lastFrame: Long? get() = last.get().takeIf { it >= 0 }
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
-        val frame = frameOffset + rate.frameAt(presentationTimeUs.coerceAtLeast(0))
+        val frame = frameOffset + rate.nearestFrame(presentationTimeUs.coerceAtLeast(0))
         beforeFrame(frame, presentationTimeUs)
         last.set(frame)
         return pixel

@@ -32,6 +32,16 @@ data class FrameRate(val numerator: Int, val denominator: Int = 1) {
         return Math.floorDiv(Math.multiplyExact(timeUs, numerator.toLong()), MICROS * denominator)
     }
 
+    /**
+     * The frame whose start is nearest to [timeUs]. Use for timestamps that come out of a media
+     * pipeline, which can land a microsecond either side of the exact frame start.
+     */
+    fun nearestFrame(timeUs: Long): Long {
+        require(timeUs >= 0) { "negative time $timeUs" }
+        val scaled = Math.multiplyExact(timeUs, numerator.toLong()) * 2 + MICROS * denominator
+        return Math.floorDiv(scaled, 2 * MICROS * denominator)
+    }
+
     /** Number of frames needed to cover [durationUs], rounding a partial frame up. */
     fun framesCovering(durationUs: Long): Long {
         require(durationUs >= 0) { "negative duration $durationUs" }

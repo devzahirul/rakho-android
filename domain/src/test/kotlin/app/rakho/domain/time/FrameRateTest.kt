@@ -27,6 +27,23 @@ class FrameRateTest {
     }
 
     @Test
+    fun `pipeline timestamps snap to the nearest frame`() {
+        val r = FrameRate.FPS_30
+        assertThat(r.nearestFrame(33_999_999)).isEqualTo(1020) // 34 s minus 1 µs of jitter
+        assertThat(r.nearestFrame(34_000_000)).isEqualTo(1020)
+        assertThat(r.nearestFrame(34_016_666)).isEqualTo(1020) // just under half a frame late
+        assertThat(r.nearestFrame(34_016_667)).isEqualTo(1021) // half a frame or more
+        assertThat(r.nearestFrame(0)).isEqualTo(0)
+        for (rate in listOf(r, FrameRate(30000, 1001), FrameRate(24))) {
+            for (f in 0L..3000L) {
+                assertThat(rate.nearestFrame(rate.startUs(f))).isEqualTo(f)
+                if (f > 0) assertThat(rate.nearestFrame(rate.startUs(f) - 1)).isEqualTo(f)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { r.nearestFrame(-1) }
+    }
+
+    @Test
     fun `large timelines do not lose precision`() {
         val tenHours = 30L * 3600 * 10
         assertThat(FrameRate.FPS_30.startUs(tenHours)).isEqualTo(36_000_000_000L)

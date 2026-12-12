@@ -46,6 +46,13 @@ class ExportEndToEndTest {
      * Copies the pushed fixture into app storage through the instrumentation's shell identity:
      * apps may not read /data/local/tmp directly under SELinux, but the shell can.
      */
+    @org.junit.Before
+    @org.junit.After
+    fun disarm() {
+        // A test that stops early must not leave a fault armed for the next one.
+        FaultInjection.armedFrame = null
+    }
+
     private fun fixtureDir(): File {
         val remote = args.getString("fixtureDir") ?: "/data/local/tmp/rakho-fixture"
         val local = File(context.filesDir, "fixture-src").apply { deleteRecursively(); mkdirs() }

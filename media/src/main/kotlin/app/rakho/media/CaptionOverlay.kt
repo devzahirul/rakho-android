@@ -38,7 +38,7 @@ class CaptionOverlay(
     private val cache = HashMap<Caption, Bitmap>()
 
     override fun getBitmap(presentationTimeUs: Long): Bitmap {
-        val frame = frameOffset + rate.frameAt(presentationTimeUs.coerceAtLeast(0))
+        val frame = frameOffset + rate.nearestFrame(presentationTimeUs.coerceAtLeast(0))
         val active = captions.firstOrNull { frame in it.range } ?: return transparent
         return cache.getOrPut(active) { render(active) }
     }
