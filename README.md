@@ -1,12 +1,19 @@
 # Rakho for Android
 
-A local video editor for creators who need to finish an export after a problem with one clip. **The repository contains design v1.0.0 and an implementation plan.** The interactive demo uses still frames. Android development and physical device validation are tracked in [Issues](https://github.com/devzahirul/rakho-android/issues).
+A local video editor for creators who need to finish an export after a problem with one clip. The repository holds the Android app, the 24-screen design v1.0.0 and the reference test media. Recovery is experimental and stays behind an opt-in until it passes the [physical device matrix](docs/quality-and-release.md).
 
 [Download the full design](https://github.com/devzahirul/rakho-android/releases/download/design-v1.0.0/Rakho-Android-Design.zip) · [All 24 screens as PNGs](https://github.com/devzahirul/rakho-android/releases/download/design-v1.0.0/Rakho-All-24-Screens.zip) · [Production guidelines](docs/engineering.md) · [Milestones](https://github.com/devzahirul/rakho-android/milestones)
 
 ![Rakho Studio, Bangla timeline and Export Rescue](design/Preview.png)
 
-## Try the recovery flow
+## Build, test and try it
+
+- **Preview APK for testers:** every push publishes [rakho-preview.apk](https://github.com/jowelAIUB/rakho-android/releases/download/preview/rakho-preview.apk) (Android 10 or later). Report problems with the **Preview feedback** issue form.
+- **Build:** `./gradlew assembleDebug` with JDK 21. Versions and the support policy are in [docs/build-and-support.md](docs/build-and-support.md).
+- **Tests and CI:** unit, Robolectric, instrumented and emulator end-to-end layers are described in [docs/ci-cd.md](docs/ci-cd.md).
+- **Reference media:** the [Dhaka Diaries fixture and frame verifier](tools/fixture/README.md), and the [host proof of Export Rescue](docs/export-rescue-proof.md).
+
+## Try the recovery flow in the design demo
 
 Extract the full design ZIP, open `Rakho/Rakho.html` in a browser and select **16 · Export Rescue**. Choose **Preview fix**, drag the divider and select **Use copy & resume**. The prototype illustrates the interaction offline. Both sides use the same sample image.
 
@@ -46,4 +53,4 @@ Each smaller ZIP includes four 1236 × 2676 PNGs and their design board. The ful
 
 ## Verify the design
 
-Run `node tools/verify.cjs` with Node 24. It checks the screen files, offline navigation targets, documentation links and download manifest using built-in modules. See [Contributing](CONTRIBUTING.md) for regeneration. This project currently has no APK or Android build task.
+Run `node tools/verify.cjs` with Node 24. It checks the screen files, offline navigation targets, documentation links and download manifest using built-in modules. See [Contributing](CONTRIBUTING.md) for regeneration.
