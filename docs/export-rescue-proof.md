@@ -1,0 +1,56 @@
+# Export Rescue: host-side protocol proof
+
+**Status: protocol proven on a workstation with ffmpeg. Not yet proven on Android hardware.** This page records what [tools/fixture/rescue_proof.py](../tools/fixture/rescue_proof.py) demonstrates for issue [#4](https://github.com/jowelAIUB/rakho-android/issues/4). It does not replace the physical-device runs that [#3](https://github.com/jowelAIUB/rakho-android/issues/3), #4 and [#18](https://github.com/jowelAIUB/rakho-android/issues/18) require. Recovery stays disabled in the app until device evidence exists.
+
+## What the proof does
+
+The script applies the protocol from the [engineering guide](engineering.md#export-rescue-implementation) to the [Dhaka Diaries fixture](../tools/fixture/README.md).
+
+1. Plan ten 120-frame video sections on the 30 fps project clock. Each section has a dependency digest covering the renderer version, output profile, encoder settings, section range, and the SHA-256 and trim of every contributing source.
+2. Decode the inputs and pipe raw frames to a separate encoder process, the same structure as a decoder feeding an encoder surface.
+3. Write each section to a hidden temporary file, `fsync` it, then verify markers, a sync frame at the start and timestamps. Hash it, rename it into place, sync the directory and replace the manifest atomically.
+4. Inject a decoder failure at input frame 1,020 and `SIGKILL` the encoder, leaving a torn file as a process death would.
+5. Restart from disk only. Reconciliation deletes files missing from the manifest, re-hashes every committed section and rejects any whose digest differs from the new plan.
+6. Optionally replace clip 5 with a job-only 1080p H.264 compatibility copy. Only sections that read clip 5 change digest.
+7. Render the remaining sections and the full audio mix once, with every clip trimmed to its exact sample count. Confirm that every section has the same codec configuration, then remux the samples into one MP4. Bytes are never appended.
+8. Verify the result with the fixture verifier. Confirm that the reused section files are byte-identical and that the sources are unchanged.
+
+## Results
+
+Run on 2026-12-12 with ffmpeg 6.1.1 and libx264, using the 1080 × 1920 fixture r1 on a 4-core Linux container.
+
+| Measure | AVC inputs | Clip 5 as 4K HEVC with compatibility copy |
+| --- | --- | --- |
+| Failure | Section 9 (frames 960–1,079) at frame 1,020 | Same |
+| Torn writes removed after restart | 1 | 1 |
+| Sections reused without re-encoding | 8 (frames 0–959, 32 s) | 8 |
+| Frames rendered on resume | 240 | 240 |
+| Final frames decoded in order | 1,200 of 1,200 | 1,200 of 1,200 |
+| Video and audio duration | 40.000 s and 40.000 s | 40.000 s and 40.000 s |
+| Flash-to-click offset across 41 markers | −1.6 to +0.04 ms | −1.6 to +0.04 ms |
+| Time for first attempt, resumed video, audio mix and remux | 15.4 s, 3.5 s, 2.0 s and 0.25 s | 16.3 s, 5.3 s, 2.1 s and 0.27 s |
+
+Full reports: [AVC](evidence/host-rescue-proof-avc.json) · [HEVC with copy](evidence/host-rescue-proof-hevc.json) · [ffmpeg reference export](evidence/fixture-reference-1080p.json).
+
+The regression tests in [test_fixture.py](../tools/fixture/test_fixture.py) also prove these negative cases:
+
+- A section with one flipped byte fails its checksum and is not reused.
+- Relinking clip 1 invalidates sections 1–2 only.
+- Changing the encoder settings invalidates every section.
+- A section with the wrong frames is never committed.
+- Mismatched codec configuration stops assembly and requires a full render.
+
+## Findings that shape the Android implementation
+
+- **Trim to exact sample counts.** The first reference render concatenated clips without trimming. AAC padding at each clip end shifted the timeline, duplicated a frame at the first join and left the audio 213 ms short. The verifier caught it. Android rendering must clip every input to integer frame and sample boundaries on the project clock.
+- **Render audio once.** Audio rendered per section would add encoder priming and padding at every join. The proof renders one continuous mix. The final timing error stays below 2 ms.
+- **Force aligned sync frames.** Sections use a fixed GOP equal to the section length, with scene-cut keyframes and open GOPs disabled. On Android, request a key frame at each section start and verify the first sample is a sync sample before committing.
+- **Codec configuration is a gate.** The same encoder settings produced identical parameter sets for every section here. Hardware encoders may vary them between sessions. Compare the parameter sets before remuxing and fall back to a full render if any differ.
+
+## Not proven here
+
+- Android `MediaCodec` encoders, `MediaMuxer` edit lists, Media3 Transformer clipping and hardware parameter-set stability.
+- Process death on a phone, storage pressure, foreground-service limits and thermal throttling.
+- Captions and effects crossing a section boundary. The digest has a slot for them but the proof renders none.
+
+These require the device runs in [quality-and-release.md](quality-and-release.md#2-prove-export-rescue-on-a-real-phone).

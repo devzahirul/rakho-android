@@ -1,0 +1,69 @@
+{
+  "section_frames": 120,
+  "failure": {
+    "section": 8,
+    "frame": 1020,
+    "error": "decoder error at input frame 1020",
+    "torn_file_bytes": 48
+  },
+  "reconcile": {
+    "torn_files_removed": [
+      ".section-08.mp4.part"
+    ],
+    "reusable": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "invalidated": []
+  },
+  "verified_frames_before_resume": 960,
+  "rendered_on_resume": [
+    8,
+    9
+  ],
+  "frames_rendered_on_resume": 240,
+  "final": {
+    "passed": true,
+    "failures": [],
+    "metrics": {
+      "codec": "h264",
+      "size": "1080x1920",
+      "rotation": 0,
+      "frame_rate": "30/1",
+      "decoded_frames": 1200,
+      "duplicates": 0,
+      "dropped": 0,
+      "reordered": 0,
+      "unreadable": 0,
+      "first_index": 0,
+      "last_index": 1199,
+      "max_step_ms": 33.334,
+      "min_step_ms": 33.333,
+      "first_pts_s": 0.0,
+      "video_duration_s": 40.0,
+      "audio_duration_s": 40.0,
+      "flashes": 41,
+      "clicks": 41,
+      "av_offset_ms": {
+        "min": -1.6,
+        "max": 0.04,
+        "mean": -0.2
+      }
+    }
+  },
+  "reused_sections_unchanged": true,
+  "sources_unchanged": true,
+  "timings": {
+    "attempt1_s": 16.33,
+    "resume_video_s": 5.31,
+    "audio_s": 2.11,
+    "assemble_s": 0.27
+  },
+  "passed": true
+}

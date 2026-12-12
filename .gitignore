@@ -21,3 +21,7 @@ local.properties
 .DS_Store
 Thumbs.db
 /release-assets/
+
+# Generated fixtures and tool caches
+/fixtures/
+__pycache__/
