@@ -1,0 +1,25 @@
+name: Fixture tools
+description: Installs ffmpeg, FriBiDi (loaded by the raqm bundled in Pillow wheels) and the Python packages used by tools/fixture.
+inputs:
+  python-version:
+    description: Python version
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+        cache: pip
+        cache-dependency-path: tools/fixture/requirements.txt
+    - name: Install ffmpeg and FriBiDi
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends ffmpeg libfribidi0
+        ffmpeg -version | head -1
+    - name: Install Python packages
+      shell: bash
+      run: |
+        python -m pip install --quiet -r tools/fixture/requirements.txt
+        python -c "from PIL import features; assert features.check('raqm'), 'Pillow lacks raqm'"

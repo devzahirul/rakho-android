@@ -10,6 +10,7 @@ within one frame must still pass.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -181,6 +182,13 @@ class RescueTest(unittest.TestCase):
         self.assertEqual(result["frames_rendered_on_resume"], 240)
         self.assertTrue(result["reused_sections_unchanged"])
         self.assertTrue(result["final"]["passed"], result["final"]["failures"])
+
+    def test_relative_work_directory(self):
+        # Regression: the concat list once held relative paths, which ffmpeg resolves against the list file.
+        rel = os.path.relpath(self.work / "rel", Path.cwd())
+        proc = subprocess.run([sys.executable, "-I", str(HERE / "rescue_proof.py"), "--fixture", str(FIXTURE),
+                               "--work", rel], stdout=subprocess.DEVNULL)
+        self.assertEqual(proc.returncode, 0)
 
     def test_corrupt_section_is_not_reused(self):
         store = R.Store(self.work)

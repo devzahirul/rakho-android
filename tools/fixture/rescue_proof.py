@@ -281,7 +281,7 @@ def assemble(store: Store, plan: Plan, audio: Path, out: Path) -> None:
     if len(configs) != 1:
         raise RuntimeError("sections use different codec configurations; a full render is required")
     listing = store.root / "concat.txt"
-    listing.write_text("".join(f"file '{(store.dir / s.name).as_posix()}'\n" for s in plan.sections))
+    listing.write_text("".join(f"file '{(store.dir / s.name).resolve().as_posix()}'\n" for s in plan.sections))
     video = store.root / "video.mp4"
     # The concat demuxer rewrites sample timestamps; it does not append file bytes.
     ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(video))
