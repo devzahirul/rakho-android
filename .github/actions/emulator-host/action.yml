@@ -1,8 +1,19 @@
 name: Emulator host
-description: Enables KVM so the Android emulator runs with hardware acceleration.
+description: Frees disk space and enables KVM so the Android emulator can boot with acceleration.
 runs:
   using: composite
   steps:
+    # Hosted runners start with ~5 GB free; an API 36 image needs ~7.4 GB for userdata alone.
+    # Remove large preinstalled toolchains these jobs never use.
+    - name: Free disk space
+      shell: bash
+      run: |
+        df -h / | tail -1
+        sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/share/swift /usr/local/share/powershell \
+          /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+          /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft || true
+        sudo docker image prune --all --force > /dev/null 2>&1 || true
+        df -h / | tail -1
     - name: Enable KVM
       shell: bash
       run: |

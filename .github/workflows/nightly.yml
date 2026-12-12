@@ -69,6 +69,7 @@ jobs:
           arch: x86_64
           target: ${{ matrix.api >= 34 && 'google_apis' || 'default' }}
           disable-animations: true
+          disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: bash tools/ci/emulator_export.sh fixtures/dhaka-diaries-720 evidence/api-${{ matrix.api }}
       - name: Verify exported files
