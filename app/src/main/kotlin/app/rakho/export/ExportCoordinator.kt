@@ -196,8 +196,9 @@ class ExportCoordinator(
                     return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame?.plus(1) ?: section.range.start, code = e.code.toString()))
                 }
                 when (val r = store.commit(jobId, section, profile)) {
+                    // The reason holds only counts and formats (no paths or names), so it is safe to keep.
                     is SectionStore.CommitResult.Rejected -> return fail(jobId, attempt,
-                        JobFailure(FailureKind.VERIFICATION_FAILED, frame = section.range.start, code = "section"))
+                        JobFailure(FailureKind.VERIFICATION_FAILED, frame = section.range.start, code = "section ${section.index}: ${r.reason}".take(120)))
                     is SectionStore.CommitResult.Committed -> {
                         if (!exports.commitSection(jobId, attempt, r.section, r.fileName)) return RunOutcome.NOT_OWNER
                         verified += section.range.length
@@ -238,9 +239,10 @@ class ExportCoordinator(
         }
 
         // ---- Verify and publish -------------------------------------------------------------
-        if (SectionVerifier(context).check(output, plan.totalFrames, profile) !is SectionCheck.Valid) {
+        val outputCheck = SectionVerifier(context).check(output, plan.totalFrames, profile)
+        if (outputCheck is SectionCheck.Invalid) {
             output.delete()
-            return fail(jobId, attempt, JobFailure(FailureKind.VERIFICATION_FAILED, code = "output"))
+            return fail(jobId, attempt, JobFailure(FailureKind.VERIFICATION_FAILED, code = "output: ${outputCheck.reason}".take(120)))
         }
         event(jobId, JobEvent.Assembled(attempt)) ?: return RunOutcome.NOT_OWNER
         return publish(jobId, attempt, output)

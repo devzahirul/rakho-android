@@ -10,7 +10,7 @@ All versions live in [gradle/libs.versions.toml](../gradle/libs.versions.toml). 
 | Kotlin | 2.5.0, with the Compose compiler plugin at the same version | Newest stable |
 | KSP | 2.3.15 | Room annotation processing |
 | compileSdk | 37.1 | Compose 1.13 (BOM 2026.12.00) refuses to build against anything lower. This was confirmed by the build, not assumed |
-| targetSdk | 36 | Google Play requires new apps and updates to target Android 16 (API 36) from 31 August 2026 |
+| targetSdk | 36 | Google Play requires new apps and updates to target Android 16 (API 36) from 31 August 2026. Android 17 (API 37) is available. Moving to it opts into new runtime behaviour, so it waits for Android 17 emulator and device runs. Lint's `OldTargetApi` check is disabled for that reason only |
 | minSdk | 29 (Android 10) | See below |
 | Media3 | 1.11.1, every artifact | One tested version. Unstable APIs are confined to `:media` and marked with `@OptIn` at each use |
 | Room | 2.8.5 with the bundled SQLite driver 2.7.1 | Same SQLite build on every device and in JVM tests |

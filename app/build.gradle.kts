@@ -84,8 +84,9 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkDependencies = true
-        // Newer dependency versions are tracked by Dependabot, not by failing every build.
-        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        // Newer versions are tracked by Dependabot, not by failing every build. targetSdk stays at the
+        // level Play requires (36) until Android 17 behaviour is tested; see docs/build-and-support.md.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
     }
 
     packaging {

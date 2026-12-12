@@ -104,7 +104,8 @@ class ExportEndToEndTest {
         val job = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
             graph.projects.loadRevision(revision.toLong())!!.first.projectId, revision.toLong(), profileFor(dir),
             timeline.durationFrames, rescueEnabled = false).job
-        assertEquals(RunOutcome.COMPLETED, graph.coordinator.run(job.id))
+        val outcome = graph.coordinator.run(job.id)
+        assertEquals("job ended as ${graph.exports.get(job.id)}", RunOutcome.COMPLETED, outcome)
         pullable("standard.mp4", graph.exports.get(job.id)!!.outputUri!!)
     }
 
@@ -120,14 +121,15 @@ class ExportEndToEndTest {
         assertEquals(RunOutcome.FAILED, graph.coordinator.run(job.id))
         val failed = graph.exports.get(job.id)!!
         assertEquals(JobState.FAILED, failed.state)
-        assertEquals(FailureKind.DECODE_ERROR, failed.failure!!.kind)
+        assertEquals("failure was ${failed.failure}", FailureKind.DECODE_ERROR, failed.failure!!.kind)
         assertEquals(1020L, failed.failure!!.frame)
         assertEquals(960L, failed.verifiedFrames)
         val before = graph.exports.sections(job.id)
         assertEquals(8, before.size)
 
         graph.coordinator.resume(job.id)
-        assertEquals(RunOutcome.COMPLETED, graph.coordinator.run(job.id))
+        val outcome = graph.coordinator.run(job.id)
+        assertEquals("job ended as ${graph.exports.get(job.id)}", RunOutcome.COMPLETED, outcome)
         val done = graph.exports.get(job.id)!!
         assertEquals(JobState.COMPLETED, done.state)
         pullable("rescued.mp4", done.outputUri!!)
