@@ -201,7 +201,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
       - name: Explain failures
         if: failure()
         run: python3 tools/ci/print_test_failures.py '**/build/outputs/androidTest-results/**/*.xml'
@@ -259,6 +259,12 @@ jobs:
           status=0
           for f in evidence/standard-*.mp4 evidence/rescued.mp4; do
             python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
+          done
+          # The sheet's real qualities, checked at the size they display (issue #47).
+          for q in 720p 1080p; do
+            f=evidence/portrait-$q.mp4
+            python tools/fixture/verify.py "$f" --profile "$q-avc" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
             tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
