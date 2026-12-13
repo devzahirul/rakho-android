@@ -68,10 +68,11 @@ enum class RunOutcome { COMPLETED, PAUSED, NEEDS_INPUT, FAILED, CANCELLED, NOT_O
  * holds the lease for the job's current attempt; every state change goes through the
  * reducer, so a resumed attempt fences off anything still running from an older one.
  *
- * Flow: preflight → plan → reconcile verified sections → render missing sections (each
- * verified and committed before it counts) → render the continuous audio mix → assemble →
- * verify → publish exactly once. With rescue disabled, the standard path renders the
- * whole timeline in one pass instead of sections.
+ * Flow: preflight → plan → reconcile verified sections → render missing single-clip sections
+ * (each verified and committed before it counts) → render the continuous audio mix → assemble →
+ * verify → publish exactly once. With rescue disabled, sections from a failed attempt are
+ * discarded, so a retry starts from the beginning. If sections cannot be joined safely, the
+ * whole timeline is rendered in one pass instead.
  */
 @OptIn(UnstableApi::class)
 class ExportCoordinator(
@@ -181,62 +182,64 @@ class ExportCoordinator(
         // ---- Video ----------------------------------------------------------------------
         val graph = RenderGraph({ uris.getValue(it) })
         val output = File(store.jobDir(jobId), OUTPUT)
-        if (job.rescueEnabled) {
-            var verified = reuse
-            val committed = exports.sections(jobId).values.map { it.index }.toSet()
-            for (section in plan.sections) {
-                coroutineContext.ensureActive()
-                if (section.index in committed) continue
-                val watch = BuildHooks.frameWatch(timeline.rate, section.range.start)
-                val part = store.partFile(jobId, section.index)
+        // Every export renders single-clip sections and joins them by remuxing. Emulator runs showed
+        // Media3 occasionally showing a stale picture where two clips meet inside one composition,
+        // with frame counts and timestamps intact, so it cannot be detected on a phone. Rescue only
+        // decides whether verified sections survive a failure (see reconcileSections).
+        var verified = reuse
+        val committed = exports.sections(jobId).values.map { it.index }.toSet()
+        for (section in plan.sections) {
+            coroutineContext.ensureActive()
+            if (section.index in committed) continue
+            val watch = BuildHooks.frameWatch(timeline.rate, section.range.start)
+            val part = store.partFile(jobId, section.index)
+            try {
+                renderer.renderSection(graph.section(timeline, section, profile, listOf(watchEffect(watch))), profile,
+                    section.range.length.toFloat() * timeline.rate.denominator / timeline.rate.numerator, part)
+            } catch (e: RenderException) {
+                part.delete()
+                return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame?.plus(1) ?: section.range.start, code = e.code.toString()))
+            }
+            when (val r = store.commit(jobId, section, profile)) {
+                // The reason holds only counts and formats (no paths or names), so it is safe to keep.
+                is SectionStore.CommitResult.Rejected -> return fail(jobId, attempt,
+                    JobFailure(FailureKind.VERIFICATION_FAILED, frame = section.range.start, code = "section ${section.index}: ${r.reason}".take(120)))
+                is SectionStore.CommitResult.Committed -> {
+                    if (!exports.commitSection(jobId, attempt, r.section, r.fileName)) return RunOutcome.NOT_OWNER
+                    verified += section.range.length
+                    event(jobId, JobEvent.SectionVerified(attempt, verified)) ?: return RunOutcome.NOT_OWNER
+                }
+            }
+        }
+        event(jobId, JobEvent.VideoComplete(attempt)) ?: return RunOutcome.NOT_OWNER
+        val sections = exports.sections(jobId)
+        when (val check = Assembly.check(plan, sections.values.toList())) {
+            AssemblyCheck.Ready -> {
+                val mix = File(store.jobDir(jobId), "mix.m4a")
                 try {
-                    renderer.renderSection(graph.section(timeline, section, profile, listOf(watchEffect(watch))), profile,
-                        section.range.length.toFloat() * timeline.rate.denominator / timeline.rate.numerator, part)
+                    renderer.renderAudio(graph.audio(timeline), profile, mix)
                 } catch (e: RenderException) {
-                    part.delete()
-                    return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame?.plus(1) ?: section.range.start, code = e.code.toString()))
+                    return fail(jobId, attempt, JobFailure(kindOf(e), code = "audio-${e.code}"))
                 }
-                when (val r = store.commit(jobId, section, profile)) {
-                    // The reason holds only counts and formats (no paths or names), so it is safe to keep.
-                    is SectionStore.CommitResult.Rejected -> return fail(jobId, attempt,
-                        JobFailure(FailureKind.VERIFICATION_FAILED, frame = section.range.start, code = "section ${section.index}: ${r.reason}".take(120)))
-                    is SectionStore.CommitResult.Committed -> {
-                        if (!exports.commitSection(jobId, attempt, r.section, r.fileName)) return RunOutcome.NOT_OWNER
-                        verified += section.range.length
-                        event(jobId, JobEvent.SectionVerified(attempt, verified)) ?: return RunOutcome.NOT_OWNER
-                    }
+                val files = sections.entries.sortedBy { it.value.index }.map { (name, s) -> SectionFile(store.file(jobId, name), s.range.start, s.range.length) }
+                try {
+                    Mp4Assembler(context).assemble(files, mix, timeline.rate, plan.totalFrames, output)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    return fail(jobId, attempt, JobFailure(FailureKind.ASSEMBLY_UNSAFE, code = e.javaClass.simpleName))
                 }
             }
-            event(jobId, JobEvent.VideoComplete(attempt)) ?: return RunOutcome.NOT_OWNER
-            val sections = exports.sections(jobId)
-            when (val check = Assembly.check(plan, sections.values.toList())) {
-                AssemblyCheck.Ready -> Unit
-                is AssemblyCheck.Incomplete -> return fail(jobId, attempt, JobFailure(FailureKind.ASSEMBLY_UNSAFE, code = "incomplete"))
-                is AssemblyCheck.FullRenderRequired -> return fail(jobId, attempt, JobFailure(FailureKind.ASSEMBLY_UNSAFE, code = check.reason.take(80)))
+            is AssemblyCheck.Incomplete -> return fail(jobId, attempt, JobFailure(FailureKind.ASSEMBLY_UNSAFE, code = "incomplete"))
+            // Sections cannot be joined safely (e.g. the encoder changed its parameter sets):
+            // fall back to one pass over the whole timeline.
+            is AssemblyCheck.FullRenderRequired -> {
+                val watch = BuildHooks.frameWatch(timeline.rate, 0)
+                try {
+                    renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch))), profile, output)
+                } catch (e: RenderException) {
+                    return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame, code = e.code.toString()))
+                }
             }
-            val mix = File(store.jobDir(jobId), "mix.m4a")
-            try {
-                renderer.renderAudio(graph.audio(timeline), profile, mix)
-            } catch (e: RenderException) {
-                return fail(jobId, attempt, JobFailure(kindOf(e), code = "audio-${e.code}"))
-            }
-            val files = sections.entries.sortedBy { it.value.index }.map { (name, s) -> SectionFile(store.file(jobId, name), s.range.start, s.range.length) }
-            try {
-                Mp4Assembler(context).assemble(files, mix, timeline.rate, plan.totalFrames, output)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                return fail(jobId, attempt, JobFailure(FailureKind.ASSEMBLY_UNSAFE, code = e.javaClass.simpleName))
-            }
-        } else {
-            val watch = BuildHooks.frameWatch(timeline.rate, 0)
-            try {
-                // Progress of a single-pass render is an estimate, not verified work, so it is not recorded.
-                renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch))), profile, output)
-            } catch (e: RenderException) {
-                return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame, code = e.code.toString()))
-            }
-            event(jobId, JobEvent.SectionVerified(attempt, plan.totalFrames))
-            event(jobId, JobEvent.VideoComplete(attempt)) ?: return RunOutcome.NOT_OWNER
         }
 
         // ---- Verify and publish -------------------------------------------------------------

@@ -28,10 +28,11 @@ fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
-for name in standard.mp4 rescued.mp4 rescue.json; do
+names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4"
+for name in $names rescue.json; do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done
-for name in standard.mp4 rescued.mp4; do
+for name in $names; do
   # A real MP4 has an ftyp box at offset 4; anything else is an error message, not a video.
   if [ "$(head -c 8 "$out/$name" | tail -c 4)" != "ftyp" ]; then
     echo "::error::$name pulled from the device is not an MP4: $(head -c 200 "$out/$name")"

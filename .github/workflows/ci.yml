@@ -248,7 +248,7 @@ jobs:
       - name: Verify every exported frame, join and click
         run: |
           status=0
-          for f in evidence/standard.mp4 evidence/rescued.mp4; do
+          for f in evidence/standard-*.mp4 evidence/rescued.mp4; do
             python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
             tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done

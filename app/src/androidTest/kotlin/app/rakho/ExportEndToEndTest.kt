@@ -104,16 +104,19 @@ class ExportEndToEndTest {
         context.contentResolver.openInputStream(Uri.parse(uri))!!.use { input -> out.outputStream().use { input.copyTo(it) } }
     }
 
+    /** Repeated because the failure it guards against was intermittent (see docs/export-rescue-proof.md). */
     @Test
     fun standardExport() = runBlocking {
         val dir = fixtureDir()
-        val (revision, timeline) = importFixture(dir)
-        val job = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
-            graph.projects.loadRevision(revision.toLong())!!.first.projectId, revision.toLong(), profileFor(dir),
-            timeline.durationFrames, rescueEnabled = false).job
-        val outcome = graph.coordinator.run(job.id)
-        assertEquals("job ended as ${graph.exports.get(job.id)}", RunOutcome.COMPLETED, outcome)
-        pullable("standard.mp4", graph.exports.get(job.id)!!.outputUri!!)
+        repeat(REPEATS) { i ->
+            val (revision, timeline) = importFixture(dir)
+            val job = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                graph.projects.loadRevision(revision.toLong())!!.first.projectId, revision.toLong(), profileFor(dir),
+                timeline.durationFrames, rescueEnabled = false).job
+            val outcome = graph.coordinator.run(job.id)
+            assertEquals("job ended as ${graph.exports.get(job.id)}", RunOutcome.COMPLETED, outcome)
+            pullable("standard-${i + 1}.mp4", graph.exports.get(job.id)!!.outputUri!!)
+        }
     }
 
     @Test
@@ -146,5 +149,9 @@ class ExportEndToEndTest {
             JSONObject(mapOf("reusedSections" to before.size, "verifiedBeforeResume" to failed.verifiedFrames,
                 "failureFrame" to failed.failure!!.frame, "attempts" to done.attemptNumber)).toString(),
         )
+    }
+
+    private companion object {
+        const val REPEATS = 3
     }
 }
