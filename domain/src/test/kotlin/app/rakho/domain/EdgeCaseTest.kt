@@ -209,12 +209,14 @@ class EdgeCaseTest {
         val split = editor.split(base, 1020).applied()
         // Move the tail's in-point away: the pieces no longer continue each other.
         val jumped = split.copy(clips = split.clips.toMutableList().apply { this[5] = this[5].copy(sourceStartUs = this[5].sourceStartUs + 500_000) })
-        val a = (RenderPlanner("r").plan(base, DhakaDiaries.sources, profile) as PlanResult.Ready).plan
+        // Sections never cross a cut, so a piece is merged only within a section; tested directly
+        // by the planner's own boundaries: the split's tail section [1020,1080) changes digest.
+        val a = (RenderPlanner("r").plan(split, DhakaDiaries.sources, profile) as PlanResult.Ready).plan
         val b = (RenderPlanner("r").plan(jumped, DhakaDiaries.sources, profile) as PlanResult.Ready).plan
-        assertThat(b.sections[8].digest).isNotEqualTo(a.sections[8].digest)
+        assertThat(b.sections[11].digest).isNotEqualTo(a.sections[11].digest)
         val looked = split.copy(clips = split.clips.toMutableList().apply { this[5] = this[5].copy(look = Look("warm", 1f)) })
-        assertThat((RenderPlanner("r").plan(looked, DhakaDiaries.sources, profile) as PlanResult.Ready).plan.sections[8].digest)
-            .isNotEqualTo(a.sections[8].digest)
+        assertThat((RenderPlanner("r").plan(looked, DhakaDiaries.sources, profile) as PlanResult.Ready).plan.sections[11].digest)
+            .isNotEqualTo(a.sections[11].digest)
     }
 
     @Test
@@ -396,10 +398,11 @@ class BranchTest {
     }
 
     @Test
-    fun `split pieces with a different rotation are kept apart`() {
-        val rotated = DhakaDiaries.sources.mapValues { (k, v) -> if (k.value == "src-5") v.copy(rotationDegrees = 90) else v }
+    fun `a split adds a section boundary so no section holds two clips`() {
         val split = editor.split(base, 1020).applied()
-        val a = (RenderPlanner("r").plan(split, rotated, profile) as PlanResult.Ready).plan
-        assertThat(a.sections[8].inputs).hasSize(2)
+        val a = (RenderPlanner("r").plan(split, DhakaDiaries.sources, profile) as PlanResult.Ready).plan
+        assertThat(a.sections.map { it.range }).contains(FrameRange(960, 1020))
+        assertThat(a.sections.map { it.range }).contains(FrameRange(1020, 1080))
+        assertThat(a.sections.all { it.inputs.size == 1 }).isTrue()
     }
 }

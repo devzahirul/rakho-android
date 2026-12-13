@@ -32,8 +32,8 @@ import java.util.UUID
  * pushes the fixture, passes `fixtureDir` and pulls the exported files for tools/fixture/verify.py.
  *
  * 1. Standard export: one pass, published to the gallery.
- * 2. Rescue export with a failure injected at input frame 1,020: eight sections (960 frames)
- *    are committed, the job fails at 1,020, a resume renders only sections 9–10 and the
+ * 2. Rescue export with a failure injected at input frame 1,020: ten sections (960 frames)
+ *    are committed, the job fails at 1,020, a resume renders only the last two and the
  *    result is published once.
  */
 @RunWith(AndroidJUnit4::class)
@@ -131,8 +131,9 @@ class ExportEndToEndTest {
         assertEquals("failure was ${failed.failure}", FailureKind.DECODE_ERROR, failed.failure!!.kind)
         assertEquals(1020L, failed.failure!!.frame)
         assertEquals(960L, failed.verifiedFrames)
+        // Sections never cross a cut: everything before 32 s is 10 sections (960 frames).
         val before = graph.exports.sections(job.id)
-        assertEquals(8, before.size)
+        assertEquals(10, before.size)
 
         graph.coordinator.resume(job.id)
         val outcome = graph.coordinator.run(job.id)

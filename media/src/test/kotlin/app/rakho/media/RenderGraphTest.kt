@@ -42,14 +42,14 @@ class RenderGraphTest {
     private fun plan(t: Timeline) = (RenderPlanner("r").plan(t, sources, profile) as PlanResult.Ready).plan
 
     @Test
-    fun `a section composition clips each source to the planned range`() {
+    fun `a section composition clips its single source to the planned range`() {
         val p = plan(base)
-        val s1 = p.sections[1] // frames 120-239: end of clip 1, start of clip 2
+        val s1 = p.sections[1] // frames 120-209: the end of clip 1; a section never crosses a cut
         val c = graph.section(base, s1, profile)
         val items = c.sequences.single().editedMediaItems
-        assertThat(items).hasSize(2)
-        assertThat(items.map { it.mediaItem.clippingConfiguration.startPositionUs }).containsExactly(4_000_000L, 0L).inOrder()
-        assertThat(items.map { it.mediaItem.clippingConfiguration.endPositionUs }).containsExactly(7_000_000L, 1_000_000L).inOrder()
+        assertThat(p.sections.all { graph.section(base, it, profile).sequences.single().editedMediaItems.size == 1 }).isTrue()
+        assertThat(items.map { it.mediaItem.clippingConfiguration.startPositionUs }).containsExactly(4_000_000L)
+        assertThat(items.map { it.mediaItem.clippingConfiguration.endPositionUs }).containsExactly(7_000_000L)
         assertThat(items.all { it.removeAudio }).isTrue()
         assertThat(c.sequences.single().trackTypes).containsExactly(C.TRACK_TYPE_VIDEO)
         // Every clip is scaled to the canvas before joining.
@@ -64,7 +64,7 @@ class RenderGraphTest {
         val p = plan(t)
         assertThat(graph.section(t, p.sections[0], profile).effects.videoEffects.single()).isInstanceOf(OverlayEffect::class.java)
         assertThat(graph.section(t, p.sections[1], profile).effects.videoEffects.single()).isInstanceOf(OverlayEffect::class.java)
-        assertThat(graph.section(t, p.sections[2], profile).effects.videoEffects).isEmpty()
+        assertThat(graph.section(t, p.sections[3], profile).effects.videoEffects).isEmpty()
     }
 
     @Test

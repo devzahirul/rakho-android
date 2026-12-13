@@ -118,7 +118,7 @@ sealed interface PlanResult {
 }
 
 /**
- * Splits a timeline into fixed-length video sections on the project clock and computes the
+ * Splits a timeline into video sections of at most [sectionFrames] that never cross a cut, and computes the
  * dependency digest of each. The digest covers the renderer version, output profile,
  * canvas, section range, the digest, rotation, in-point and look of every contributing
  * source piece, and every caption that overlaps the section (with its full range, since
@@ -143,8 +143,7 @@ class RenderPlanner(
 
         val total = timeline.durationFrames
         val starts = timeline.clipStarts
-        val sections = (0 until total step sectionFrames.toLong()).mapIndexed { index, start ->
-            val range = FrameRange(start, minOf(start + sectionFrames, total))
+        val sections = sectionRanges(total, starts).mapIndexed { index, range ->
             val inputs = timeline.clips.mapIndexedNotNull { i, clip ->
                 val clipRange = FrameRange.ofLength(starts[i], clip.frames)
                 val piece = clipRange.intersect(range) ?: return@mapIndexedNotNull null
@@ -162,7 +161,7 @@ class RenderPlanner(
             val captions = timeline.captions.filter { it.range.overlaps(range) }.map(::dependency)
             val digest = digestOf(
                 SectionDigestInput(SCHEMA, rendererVersion, profile, timeline.canvas, timeline.rate, range,
-                    canonicalPieces(inputs, timeline.rate), captions),
+                    canonicalPieces(inputs), captions),
             )
             SectionPlan(index, range, inputs, captions, digest)
         }
@@ -180,27 +179,22 @@ class RenderPlanner(
     private fun dependency(c: Caption) = CaptionDependency(c.range, c.text, c.style)
 
     /**
-     * Pieces as they affect pixels: local IDs removed, and pieces that continue the same
-     * source without a jump merged, so splitting a clip does not change any digest. A split
-     * rounds the tail's in-point to a whole microsecond, so continuation is accepted within
-     * [SPLIT_TOLERANCE_US]; one microsecond cannot move a sample across a source frame.
+     * Section boundaries: every [sectionFrames] on the project clock and every cut. A section
+     * therefore never spans two clips, so each renders from a single clipped source. Emulator
+     * runs showed Media3 occasionally showing the wrong picture two frames before the end of the
+     * first clip in a multi-clip section; frame counts and timestamps stayed correct, so device
+     * checks could not catch it. Single-clip sections avoid that path entirely.
      */
-    private fun canonicalPieces(inputs: List<SectionInput>, rate: FrameRate): List<SectionInput> {
-        val out = mutableListOf<SectionInput>()
-        for (p in inputs.map { it.copy(clipId = ClipId(""), sourceId = SourceId("")) }) {
-            val prev = out.lastOrNull()
-            val continues = prev != null && prev.sourceDigest != null && prev.sourceDigest == p.sourceDigest &&
-                prev.look == p.look && prev.rotationDegrees == p.rotationDegrees &&
-                prev.timelineRange.end == p.timelineRange.start &&
-                kotlin.math.abs(prev.sourceStartUs + rate.startUs(prev.timelineRange.length) - p.sourceStartUs) <= SPLIT_TOLERANCE_US
-            if (continues) {
-                out[out.lastIndex] = prev.copy(timelineRange = FrameRange(prev.timelineRange.start, p.timelineRange.end))
-            } else {
-                out += p
-            }
-        }
-        return out
+    private fun sectionRanges(total: Long, cuts: List<Long>): List<FrameRange> {
+        val bounds = (generateSequence(0L) { it + sectionFrames }.takeWhile { it < total } + cuts.asSequence())
+            .filter { it in 0 until total }.toSortedSet()
+        bounds += total
+        return bounds.zipWithNext { a, b -> FrameRange(a, b) }
     }
+
+    /** Inputs as they affect pixels: local clip and source IDs are not part of the digest. */
+    private fun canonicalPieces(inputs: List<SectionInput>): List<SectionInput> =
+        inputs.map { it.copy(clipId = ClipId(""), sourceId = SourceId("")) }
 
     @Serializable
     private data class SectionDigestInput(
@@ -235,7 +229,6 @@ class RenderPlanner(
 
     companion object {
         const val SCHEMA = "rakho.render.v1"
-        const val SPLIT_TOLERANCE_US = 1L
         private val CANONICAL = Json { encodeDefaults = true; explicitNulls = true; prettyPrint = false }
     }
 }

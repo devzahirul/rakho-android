@@ -6,7 +6,7 @@ Everything below runs on GitHub Actions. Every action is pinned to a full commit
 
 | Layer | Job | What it proves | Gate |
 | --- | --- | --- | --- |
-| Unit | `Unit tests and coverage gate` | Editing, timing, section planning, reuse, job state, publishing and preflight rules in `:domain` | All tests pass. **100 % line coverage** enforced by Kover; branch coverage ratchet at 65 % (the rest is compiler-generated `equals`/`hashCode`/`copy`) |
+| Unit | `Unit tests and coverage gate` | Editing, timing, section planning, reuse, job state, publishing and preflight rules in `:domain` | All tests pass. **100 % line coverage** enforced by Kover; branch coverage ratchet at 64 % (the rest is compiler-generated `equals`/`hashCode`/`copy`) |
 | Integration (Robolectric) | `Robolectric integration tests` | Room on the bundled SQLite build, migrations, atomic commits, pruning and job leases. Media3 extractor and muxer assembling **real H.264/AAC fixture sections**, checked by the independent Python verifier. The render graph shared by preview and export. The Export Rescue screen | All tests pass with fixtures required. Coverage ratchets: `:data` 80 % lines, `:media` 42 %, `:app` 11 % (measured 81.5 %, 42.9 % and 11.8 %; Room-generated code excluded) |
 | Fixture and protocol | `Fixture, verifier and host rescue protocol` | The verifier rejects duplicated, dropped and swapped frames, drift beyond one frame, truncation and profile mismatches. The host rescue proof and its failure cases | All self-tests pass |
 | Build | `Lint and builds` | Android lint with warnings as errors, debug, preview and release builds, and a scan proving release and preview APKs contain no failure-injection code | No lint errors, all variants build, scan passes |
