@@ -1,0 +1,94 @@
+package app.rakho.media
+
+import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import app.rakho.domain.edit.EditResult
+import app.rakho.domain.edit.IdGenerator
+import app.rakho.domain.edit.TimelineEditor
+import app.rakho.domain.model.Aspect
+import app.rakho.domain.model.Canvas
+import app.rakho.domain.model.Fit
+import app.rakho.domain.model.Look
+import app.rakho.domain.model.MusicTrack
+import app.rakho.domain.model.SourceId
+import app.rakho.domain.model.SourceInfo
+import app.rakho.domain.model.Timeline
+import app.rakho.domain.render.OutputProfile
+import app.rakho.domain.render.PlanResult
+import app.rakho.domain.render.Quality
+import app.rakho.domain.render.RenderPlanner
+import app.rakho.domain.time.FrameRange
+import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** The composition that preview and export share must follow the render plan exactly. */
+@RunWith(RobolectricTestRunner::class)
+class RenderGraphTest {
+    private val sources = listOf(7, 8, 9, 8, 8).mapIndexed { i, s ->
+        val id = SourceId("s$i")
+        id to SourceInfo(id, s * 1_000_000L, 1080, 1920, contentDigest = "d$i")
+    }.toMap() + (SourceId("m") to SourceInfo(SourceId("m"), 60_000_000, hasVideo = false, contentDigest = "m"))
+    private var n = 0
+    private val editor = TimelineEditor({ sources[it] }, IdGenerator { "c${n++}" })
+    private val base = (editor.addClips(Timeline(), 0, sources.keys.filter { it.value != "m" }) as EditResult.Applied).timeline
+    private val graph = RenderGraph({ Uri.parse("file:///${it.value}.mp4") })
+    private val profile = OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16)
+
+    private fun plan(t: Timeline) = (RenderPlanner("r").plan(t, sources, profile) as PlanResult.Ready).plan
+
+    @Test
+    fun `a section composition clips each source to the planned range`() {
+        val p = plan(base)
+        val s1 = p.sections[1] // frames 120-239: end of clip 1, start of clip 2
+        val c = graph.section(base, s1, profile)
+        val items = c.sequences.single().editedMediaItems
+        assertThat(items).hasSize(2)
+        assertThat(items.map { it.mediaItem.clippingConfiguration.startPositionUs }).containsExactly(4_000_000L, 0L).inOrder()
+        assertThat(items.map { it.mediaItem.clippingConfiguration.endPositionUs }).containsExactly(7_000_000L, 1_000_000L).inOrder()
+        assertThat(items.all { it.removeAudio }).isTrue()
+        assertThat(c.sequences.single().trackTypes).containsExactly(C.TRACK_TYPE_VIDEO)
+        // Every clip is scaled to the canvas before joining.
+        assertThat(items.all { it.effects.videoEffects.last() is Presentation }).isTrue()
+        // No captions overlap: no overlay effect is added.
+        assertThat(c.effects.videoEffects).isEmpty()
+    }
+
+    @Test
+    fun `captions attach only to sections they overlap`() {
+        val t = (editor.addCaption(base, FrameRange(100, 130), "পুরান ঢাকার আকাশে") as EditResult.Applied).timeline
+        val p = plan(t)
+        assertThat(graph.section(t, p.sections[0], profile).effects.videoEffects.single()).isInstanceOf(OverlayEffect::class.java)
+        assertThat(graph.section(t, p.sections[1], profile).effects.videoEffects.single()).isInstanceOf(OverlayEffect::class.java)
+        assertThat(graph.section(t, p.sections[2], profile).effects.videoEffects).isEmpty()
+    }
+
+    @Test
+    fun `the full and audio compositions carry music and clip gain`() {
+        val t = (editor.setMusic(base, MusicTrack(SourceId("m"), gain = 0.4f)) as EditResult.Applied).timeline
+        val full = graph.full(t, profile)
+        assertThat(full.sequences).hasSize(2)
+        assertThat(full.sequences[0].trackTypes).containsExactly(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)
+        assertThat(full.sequences[1].editedMediaItems.single().mediaItem.clippingConfiguration.endPositionUs).isEqualTo(40_000_000L)
+        val audio = graph.audio(t)
+        assertThat(audio.sequences[0].editedMediaItems.all { it.removeVideo }).isTrue()
+        assertThat(audio.sequences[0].editedMediaItems.all { it.effects.audioProcessors.size == 1 }).isTrue()
+        assertThat(graph.audio(base).sequences).hasSize(1)
+    }
+
+    @Test
+    fun `fit and fill use different layouts and looks map to effects`() {
+        assertThat(RenderGraph.canvasTransform(Canvas(fit = Fit.FILL), profile)).isNotNull()
+        assertThat(RenderGraph.canvasTransform(Canvas(fit = Fit.FIT), profile)).isNotNull()
+        assertThat(Looks.effects(null)).isEmpty()
+        assertThat(Looks.effects(Look(Looks.WARM, 0f))).isEmpty()
+        for (p in Looks.presets) assertThat(Looks.effects(Look(p, 0.5f))).isNotEmpty()
+        assertThrows(IllegalArgumentException::class.java) { Looks.effects(Look("sepia", 0.5f)) }
+        val copy = graph.compatibilityCopy(SourceId("s4"), profile)
+        assertThat(copy.sequences.single().trackTypes).containsExactly(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)
+    }
+}

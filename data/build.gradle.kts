@@ -51,9 +51,33 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
-    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric) {
+        // Robolectric's native SQLite/graphics runtime is not used: Room runs on the bundled
+        // SQLite driver and Media3 is pure Java. Excluding it avoids a very large download.
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.room.testing)
     testImplementation(libs.sqlite.bundled.jvm)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// Room generates *_Impl classes; coverage measures the code written here.
+kover {
+    reports {
+        filters {
+            excludes {
+                classes("*_Impl", "*_Impl\$*", "*_AutoMigration*")
+            }
+        }
+        verify {
+            // Ratchet at the measured JVM coverage. Code that only runs on a device (codecs,
+            // Transformer, services, UI) is exercised by the instrumented and end-to-end jobs.
+            // Raise these numbers whenever coverage improves; never lower them.
+            rule("data coverage does not regress") {
+                bound { minValue = 80; coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE }
+                bound { minValue = 60; coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH }
+            }
+        }
+    }
 }

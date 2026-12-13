@@ -1,5 +1,6 @@
 package app.rakho.export
 
+import androidx.core.net.toUri
 import android.content.Context
 import android.net.Uri
 import android.os.StatFs
@@ -130,7 +131,7 @@ class ExportCoordinator(
         // ---- Checks -------------------------------------------------------------------
         val ids = timeline.sourceIds
         val infos = sources.infos(ids).toMutableMap()
-        val uris = sources.entities(ids).associate { SourceId(it.id) to Uri.parse(it.uri) }.toMutableMap()
+        val uris = sources.entities(ids).associate { SourceId(it.id) to it.uri.toUri() }.toMutableMap()
         for (id in ids) {
             val uri = uris[id] ?: return needInput(jobId, attempt, InputNeed.RELINK_SOURCE)
             when (val probe = prober.probe(id, uri)) {

@@ -1,5 +1,6 @@
 package app.rakho.ui.export
 
+import androidx.core.net.toUri
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -165,7 +166,7 @@ private fun Rescue(graph: AppGraph, j: ExportJob, rate: FrameRate, onOpenProject
 @Composable
 private fun Saved(graph: AppGraph, j: ExportJob, onDone: () -> Unit) {
     val context = LocalContext.current
-    val uri = j.outputUri?.let(Uri::parse) ?: return
+    val uri = j.outputUri?.toUri() ?: return
     var exists by remember { mutableStateOf(true) }
     LaunchedEffect(uri) {
         exists = withContext(Dispatchers.IO) { graph.publisher.observe(uri).exists }

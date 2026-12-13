@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +62,7 @@ fun ImportScreen(graph: AppGraph, onBack: () -> Unit, onCreated: (String) -> Uni
                 FilterChip(s.aspect == a, { vm.setAspect(a) }, label = { Text("${a.widthRatio}:${a.heightRatio}") })
             }
         }
-        Text(stringResource(R.string.import_count, s.clips.size, formatClock(s.durationUs)), color = Rakho.Muted)
+        Text(pluralStringResource(R.plurals.import_count, s.clips.size, s.clips.size, formatClock(s.durationUs)), color = Rakho.Muted)
         if (s.unreadable > 0) Text(stringResource(R.string.import_unreadable), color = Rakho.Warning)
         LazyColumn(Modifier.weight(1f)) {
             itemsIndexed(s.clips, key = { i, c -> "$i-${c.uri}" }) { i, c ->

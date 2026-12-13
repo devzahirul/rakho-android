@@ -82,7 +82,7 @@ class ExportService : LifecycleService() {
         val open = PendingIntent.getActivity(this, 0, MainActivity.openJob(this, jobId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(getString(R.string.export_progress))
             .setContentIntent(open)
             .setOngoing(true)

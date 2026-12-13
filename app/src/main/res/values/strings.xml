@@ -21,15 +21,12 @@
     <string name="studio_terms">Free export · No watermark</string>
     <string name="studio_recent">Recent drafts</string>
     <string name="studio_empty">Start your first video. Pick clips from your phone and arrange them.</string>
-    <string name="project_meta">%1$s · %2$d clips</string>
-    <string name="project_missing">%d clips need relinking</string>
 
     <!-- 03–04 Import -->
     <string name="import_title">Arrange clips</string>
     <string name="import_name">Project name</string>
     <string name="import_default_name">New project</string>
     <string name="import_add">Add clips</string>
-    <string name="import_count">%1$d clips · %2$s</string>
     <string name="import_start">Start editing</string>
     <string name="import_unreadable">This clip could not be read and was not added.</string>
     <string name="move_earlier">Move earlier</string>
@@ -64,7 +61,6 @@
     <string name="caption_add">Add caption at playhead</string>
     <string name="caption_text">Caption text</string>
     <string name="caption_seconds">Show for (seconds)</string>
-    <string name="caption_affected">%d captions moved or shortened</string>
     <string name="music_pick">Choose music</string>
     <string name="music_remove">Remove music</string>
     <string name="music_volume">Music volume</string>
@@ -160,11 +156,22 @@
     <string name="settings_reclaimable">%s can be cleared. Exports you can still resume are kept.</string>
     <string name="settings_clear">Clear</string>
     <string name="settings_history">Keep version history</string>
-    <string name="settings_history_value">Last %d versions</string>
     <string name="settings_about">About this preview</string>
     <string name="settings_version">Version %s</string>
     <string name="settings_licenses">Fonts: Manrope and Noto Sans Bengali, SIL Open Font License 1.1.</string>
 
     <string name="notification_channel">Exports</string>
-    <string name="notification_exporting">Exporting %s</string>
+
+    <plurals name="import_count">
+        <item quantity="one">%1$d clip · %2$s</item>
+        <item quantity="other">%1$d clips · %2$s</item>
+    </plurals>
+    <plurals name="caption_affected">
+        <item quantity="one">%d caption moved or shortened</item>
+        <item quantity="other">%d captions moved or shortened</item>
+    </plurals>
+    <plurals name="settings_history_value">
+        <item quantity="one">Last %d version</item>
+        <item quantity="other">Last %d versions</item>
+    </plurals>
 </resources>

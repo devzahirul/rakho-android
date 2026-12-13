@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -138,7 +139,8 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
         TimelineStrip(s, vm::select)
 
         s.effects?.let { e ->
-            Text(stringResource(R.string.caption_affected, e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size),
+            val n = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size
+            Text(pluralStringResource(R.plurals.caption_affected, n, n),
                 color = Rakho.Caption, modifier = Modifier.padding(horizontal = 16.dp).clickable { vm.dismissMessages() })
         }
         s.rejection?.let {

@@ -1,6 +1,7 @@
 package app.rakho
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -49,6 +50,8 @@ class RescueScreenTest {
     fun `failure at 34 seconds shows the clip, the time, 80 percent saved and retry`() {
         val (graph, job) = seededGraph(rescue = true)
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        // The job arrives from Room on an IO thread, which Compose's idling does not track.
+        compose.waitUntilExactlyOneExists(hasText("80% saved"), TIMEOUT_MS)
         compose.onNodeWithText("Export Rescue", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Stopped at 0:34.00", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Your phone couldn't process a frame in clip 5. The first 0:32.00 are saved.", useUnmergedTree = true).assertExists()
@@ -61,6 +64,11 @@ class RescueScreenTest {
     fun `without rescue the screen says the export starts again`() {
         val (graph, job) = seededGraph(rescue = false)
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        compose.waitUntilAtLeastOneExists(hasText("This export did not use Export Rescue", substring = true), TIMEOUT_MS)
         compose.onNodeWithText("This export did not use Export Rescue, so it starts again from the beginning.", useUnmergedTree = true).assertExists()
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 10_000L
     }
 }

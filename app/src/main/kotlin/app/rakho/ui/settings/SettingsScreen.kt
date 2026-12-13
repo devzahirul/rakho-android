@@ -23,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.rakho.AppGraph
@@ -53,7 +54,7 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
         Text(stringResource(R.string.settings_history), style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (n in listOf(20, 50, 200)) FilterChip(history == n, { history = n; prefs.historyToKeep = n },
-                label = { Text(stringResource(R.string.settings_history_value, n)) })
+                label = { Text(pluralStringResource(R.plurals.settings_history_value, n, n)) })
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {

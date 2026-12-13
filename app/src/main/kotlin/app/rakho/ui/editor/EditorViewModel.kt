@@ -1,5 +1,6 @@
 package app.rakho.ui.editor
 
+import androidx.core.net.toUri
 import android.content.Intent
 import android.net.Uri
 import androidx.annotation.OptIn
@@ -97,7 +98,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         revisionId = draft.revision.id
         history = EditHistory(draft.timeline)
         val entities = graph.sources.entities(draft.timeline.sourceIds)
-        uris = entities.associate { SourceId(it.id) to Uri.parse(it.uri) }.toMutableMap()
+        uris = entities.associate { SourceId(it.id) to it.uri.toUri() }.toMutableMap()
         val missing = entities.filter { it.grant == GrantState.MISSING || it.grant == GrantState.REVOKED }.map { SourceId(it.id) }.toSet()
         _state.update {
             it.copy(loading = false, name = draft.project.name, timeline = draft.timeline,

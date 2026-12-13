@@ -1,5 +1,6 @@
 package app.rakho.ui.importer
 
+import androidx.core.net.toUri
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
@@ -46,7 +47,7 @@ class ImportViewModel(private val graph: AppGraph, private val handle: SavedStat
 
     init {
         // Restore the tray after process death from the saved URIs.
-        handle.get<ArrayList<String>>(KEY_URIS)?.let { saved -> add(saved.map(Uri::parse), persist = false) }
+        handle.get<ArrayList<String>>(KEY_URIS)?.let { saved -> add(saved.map { it.toUri() }, persist = false) }
     }
 
     fun add(uris: List<Uri>, persist: Boolean = true) {
