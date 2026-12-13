@@ -27,7 +27,7 @@ CI retries a Gradle command only when its log shows a repository error, such as 
 
 ## Code scanning
 
-CodeQL and the lint SARIF upload need a public repository, or GitHub Code Security on a private one. Once either applies, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then both are skipped. Lint still fails the build on any error.
+CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Once either applies, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
 
 ## Branch protection
 

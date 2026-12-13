@@ -265,7 +265,8 @@ jobs:
 
   dependency-review:
     name: Dependency review
-    if: github.event_name == 'pull_request'
+    # Like code scanning, needs a public repository or GitHub Code Security (CODE_SCANNING=true).
+    if: github.event_name == 'pull_request' && (!github.event.repository.private || vars.CODE_SCANNING == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
