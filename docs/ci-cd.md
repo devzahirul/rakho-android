@@ -7,7 +7,7 @@ Everything below runs on GitHub Actions. Every action is pinned to a full commit
 | Layer | Job | What it proves | Gate |
 | --- | --- | --- | --- |
 | Unit | `Unit tests and coverage gate` | Editing, timing, section planning, reuse, job state, publishing and preflight rules in `:domain` | All tests pass. **100 % line coverage** enforced by Kover; branch coverage ratchet at 65 % (the rest is compiler-generated `equals`/`hashCode`/`copy`) |
-| Integration (Robolectric) | `Robolectric integration tests` | Room on the bundled SQLite build, migrations, atomic commits, pruning and job leases. Media3 extractor and muxer assembling **real H.264/AAC fixture sections**, checked by the independent Python verifier | All tests pass with fixtures required. Coverage reported per module; gates are set from the first measured run and only raised |
+| Integration (Robolectric) | `Robolectric integration tests` | Room on the bundled SQLite build, migrations, atomic commits, pruning and job leases. Media3 extractor and muxer assembling **real H.264/AAC fixture sections**, checked by the independent Python verifier. The render graph shared by preview and export. The Export Rescue screen | All tests pass with fixtures required. Coverage ratchets: `:data` 80 % lines, `:media` 42 %, `:app` 11 % (measured 81.5 %, 42.9 % and 11.8 %; Room-generated code excluded) |
 | Fixture and protocol | `Fixture, verifier and host rescue protocol` | The verifier rejects duplicated, dropped and swapped frames, drift beyond one frame, truncation and profile mismatches. The host rescue proof and its failure cases | All self-tests pass |
 | Build | `Lint and builds` | Android lint with warnings as errors, debug, preview and release builds, and a scan proving release and preview APKs contain no failure-injection code | No lint errors, all variants build, scan passes |
 | Instrumented | `Instrumented tests (API 29 / 36)` | Connected tests on the oldest and newest supported Android releases | All pass |
@@ -21,7 +21,9 @@ Emulators supplement the physical-device matrix in [quality-and-release.md](qual
 
 ### What "coverage" means here
 
-`:domain` holds every rule that decides whether a saved edit, a reused section or a published file is correct. It is fully covered by line, and CI fails on a single unexecuted line (demonstrated in the commit that added the gate). Android-facing code (`:data`, `:media`, `:app`) is covered by Robolectric, instrumented and end-to-end tests. Its JVM line coverage is reported on every run but not required to reach 100 %, because codec, surface and service paths only execute on a device.
+`:domain` holds every rule that decides whether a saved edit, a reused section or a published file is correct. It is fully covered by line, and CI fails on a single unexecuted line (demonstrated in the commit that added the gate). Android-facing code (`:data`, `:media`, `:app`) is covered by Robolectric, instrumented and end-to-end tests. Its JVM line coverage is gated as a ratchet at the measured level, not at 100 %, because codec, surface, service and most UI paths only execute on a device. There, the emulator end-to-end job runs them against the real media stack.
+
+CI retries a Gradle command only when its log shows a repository error, such as HTTP 429 from Maven Central ([gradle_retry.sh](../tools/ci/gradle_retry.sh)). Test and compile failures fail immediately.
 
 ## Branch protection
 

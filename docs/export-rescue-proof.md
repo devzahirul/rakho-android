@@ -1,6 +1,6 @@
-# Export Rescue: host-side protocol proof
+# Export Rescue: protocol proof
 
-**Status: protocol proven on a workstation with ffmpeg. Not yet proven on Android hardware.** This page records what [tools/fixture/rescue_proof.py](../tools/fixture/rescue_proof.py) demonstrates for issue [#4](https://github.com/jowelAIUB/rakho-android/issues/4). It does not replace the physical-device runs that [#3](https://github.com/jowelAIUB/rakho-android/issues/3), #4 and [#18](https://github.com/jowelAIUB/rakho-android/issues/18) require. Recovery stays disabled in the app until device evidence exists.
+**Status: proven on a workstation with ffmpeg, and end to end on Android 10 and Android 16 emulators with the production app code. Not yet proven on physical phones.** This page records what [tools/fixture/rescue_proof.py](../tools/fixture/rescue_proof.py) demonstrates for issue [#4](https://github.com/jowelAIUB/rakho-android/issues/4). It does not replace the physical-device runs that [#3](https://github.com/jowelAIUB/rakho-android/issues/3), #4 and [#18](https://github.com/jowelAIUB/rakho-android/issues/18) require. Recovery stays disabled in the app until device evidence exists.
 
 ## What the proof does
 
@@ -40,6 +40,26 @@ The regression tests in [test_fixture.py](../tools/fixture/test_fixture.py) also
 - A section with the wrong frames is never committed.
 - Mismatched codec configuration stops assembly and requires a full render.
 
+## Android emulator results
+
+CI job **End-to-end export on emulator**, run on 2026-12-13 for commit `cc1af88`. The job runs [ExportEndToEndTest](../app/src/androidTest/kotlin/app/rakho/ExportEndToEndTest.kt) with the production `ExportCoordinator`, Media3 Transformer, the emulator's own codecs and MediaStore. It uses the 360 × 640 fixture, then pulls both published videos off the device and decodes them with `verify.py`.
+
+| Measure | Android 10 (API 29) | Android 16 (API 36) |
+| --- | --- | --- |
+| AAC encoder | `OMX.google.aac.encoder` | `c2.android.aac.encoder` |
+| Rescue run | Failure injected at input frame 1,020. The job reported frame 1,020 with eight sections (960 frames) verified. One resume completed it | Same |
+| Standard and rescued exports | Both pass | Both pass |
+| Frames decoded in order | 1,200 of 1,200, none duplicated, dropped or reordered | Same |
+| Video duration | 40.000 s | 40.000 s |
+| Flash-to-click offset across 41 markers | −0.48 to +0.02 ms | −0.48 to +0.02 ms |
+| Output | 360 × 640 H.264, upright, no rotation flag | Same |
+
+Getting there surfaced three platform behaviours, each now handled in code and covered by tests:
+
+- **Portrait encoding.** Transformer encodes portrait output as landscape plus a rotation flag by default. The first emulator run produced `section 0: size 640x360`. Portrait encoding is now enabled.
+- **AAC priming varies by encoder.** Before correction, audio was late by a constant 42.6 ms on Android 10 and 9.3 ms on Android 16. Media3 assumes 1,600 priming samples, and only for `c2.android.aac.encoder`, but both encoders add 2,048. The app now measures each device's encoder once by encoding a click and decoding it back. See [AacPriming.kt](../media/src/main/kotlin/app/rakho/media/AacPriming.kt).
+- **Timestamp jitter.** Pipeline timestamps can land a microsecond before a frame boundary. Frames are now mapped to the nearest frame, which also keeps captions on their exact frames.
+
 ## Findings that shape the Android implementation
 
 - **Trim to exact sample counts.** The first reference render concatenated clips without trimming. AAC padding at each clip end shifted the timeline, duplicated a frame at the first join and left the audio 213 ms short. The verifier caught it. Android rendering must clip every input to integer frame and sample boundaries on the project clock.
@@ -47,9 +67,9 @@ The regression tests in [test_fixture.py](../tools/fixture/test_fixture.py) also
 - **Force aligned sync frames.** Sections use a fixed GOP equal to the section length, with scene-cut keyframes and open GOPs disabled. On Android, request a key frame at each section start and verify the first sample is a sync sample before committing.
 - **Codec configuration is a gate.** The same encoder settings produced identical parameter sets for every section here. Hardware encoders may vary them between sessions. Compare the parameter sets before remuxing and fall back to a full render if any differ.
 
-## Not proven here
+## Not proven yet
 
-- Android `MediaCodec` encoders, `MediaMuxer` edit lists, Media3 Transformer clipping and hardware parameter-set stability.
+- Hardware encoders on physical phones: their parameter-set stability, priming delays and performance. Emulators use software codecs.
 - Process death on a phone, storage pressure, foreground-service limits and thermal throttling.
 - Captions and effects crossing a section boundary. The digest has a slot for them but the proof renders none.
 
