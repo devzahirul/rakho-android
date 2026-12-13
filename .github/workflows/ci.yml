@@ -83,7 +83,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
       - name: Domain tests with 100 % line coverage gate
-        run: ./gradlew :domain:test :domain:koverVerify :domain:koverXmlReport :domain:koverHtmlReport
+        run: tools/ci/gradle_retry.sh :domain:test :domain:koverVerify :domain:koverXmlReport :domain:koverHtmlReport
       - name: Coverage summary
         if: always()
         run: python3 tools/ci/coverage_summary.py domain/build/reports/kover/report.xml >> "$GITHUB_STEP_SUMMARY"
@@ -114,7 +114,7 @@ jobs:
           python tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries-small --work fixtures/dhaka-diaries-small/rescue
       - name: Robolectric tests with coverage (fixtures required)
         run: >
-          ./gradlew -Prakho.requireFixtures=true
+          tools/ci/gradle_retry.sh -Prakho.requireFixtures=true
           :data:testDebugUnitTest :media:testDebugUnitTest :app:testDebugUnitTest
           :data:koverVerifyDebug :media:koverVerifyDebug :app:koverVerifyDebug
           :data:koverXmlReportDebug :media:koverXmlReportDebug :app:koverXmlReportDebug
@@ -147,7 +147,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
       - name: Lint, debug, preview and unsigned release builds
-        run: ./gradlew lint assembleDebug assemblePreview assembleRelease bundleRelease
+        run: tools/ci/gradle_retry.sh lint assembleDebug assemblePreview assembleRelease bundleRelease
       - name: Release and preview builds contain no test hooks
         run: |
           python3 tools/ci/check_release.py app/build/outputs/apk/release/app-release-unsigned.apk
@@ -188,7 +188,7 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
       - name: Build test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest
+        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Connected tests (end-to-end export class runs in the e2e job)
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
@@ -231,7 +231,7 @@ jobs:
       - name: Generate a 360x640 fixture
         run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
       - name: Build test APKs
-        run: ./gradlew assembleDebug assembleDebugAndroidTest
+        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
@@ -247,7 +247,7 @@ jobs:
           status=0
           for f in evidence/standard.mp4 evidence/rescued.mp4; do
             python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
-            cat "${f%.mp4}.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status

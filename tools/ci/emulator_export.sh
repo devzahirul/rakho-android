@@ -15,7 +15,7 @@ adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
 
 adb logcat -c || true
-if ! ./gradlew --console=plain connectedDebugAndroidTest \
+if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then

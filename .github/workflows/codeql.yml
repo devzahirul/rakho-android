@@ -40,7 +40,7 @@ jobs:
           build-mode: ${{ matrix.build-mode }}
           queries: security-and-quality
       - if: matrix.build-mode == 'manual'
-        run: ./gradlew --no-build-cache --no-configuration-cache assembleDebug
+        run: tools/ci/gradle_retry.sh --no-build-cache --no-configuration-cache assembleDebug
       - uses: github/codeql-action/analyze@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
         with:
           category: /language:${{ matrix.language }}
