@@ -16,6 +16,7 @@ adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$rem
 
 adb logcat -c || true
 if ! ./gradlew --console=plain connectedDebugAndroidTest \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then
   python3 tools/ci/print_test_failures.py 'app/build/outputs/androidTest-results/**/*.xml'
@@ -26,9 +27,16 @@ if ! ./gradlew --console=plain connectedDebugAndroidTest \
 fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
+# Gradle is told to leave the app installed; otherwise its private files are gone by now.
 for name in standard.mp4 rescued.mp4 rescue.json; do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
-  test -s "$out/$name" || { echo "::error::missing $name from the device"; exit 1; }
+done
+for name in standard.mp4 rescued.mp4; do
+  # A real MP4 has an ftyp box at offset 4; anything else is an error message, not a video.
+  if [ "$(head -c 8 "$out/$name" | tail -c 4)" != "ftyp" ]; then
+    echo "::error::$name pulled from the device is not an MP4: $(head -c 200 "$out/$name")"
+    exit 1
+  fi
 done
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true

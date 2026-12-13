@@ -49,18 +49,18 @@ class RescueScreenTest {
     fun `failure at 34 seconds shows the clip, the time, 80 percent saved and retry`() {
         val (graph, job) = seededGraph(rescue = true)
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
-        compose.onNodeWithText("Export Rescue").assertExists()
-        compose.onNodeWithText("Stopped at 0:34.00").assertExists()
-        compose.onNodeWithText("Your phone couldn't process a frame in clip 5. The first 0:32.00 are saved.").assertExists()
-        compose.onNodeWithText("80% saved").assertExists()
-        compose.onNodeWithText("Try again").assertExists()
-        compose.onNodeWithText("Your edit is saved on this phone.").assertExists()
+        compose.onNodeWithText("Export Rescue", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Stopped at 0:34.00", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Your phone couldn't process a frame in clip 5. The first 0:32.00 are saved.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("80% saved", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Try again", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Your edit is saved on this phone.", useUnmergedTree = true).assertExists()
     }
 
     @Test
     fun `without rescue the screen says the export starts again`() {
         val (graph, job) = seededGraph(rescue = false)
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
-        compose.onNodeWithText("This export did not use Export Rescue, so it starts again from the beginning.").assertExists()
+        compose.onNodeWithText("This export did not use Export Rescue, so it starts again from the beginning.", useUnmergedTree = true).assertExists()
     }
 }

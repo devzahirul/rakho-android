@@ -6,6 +6,7 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.CompositionPlayer
 import app.rakho.AppGraph
@@ -64,7 +65,9 @@ data class EditorState(
  * appears; a failed write keeps the edit on screen and offers retry. The preview plays the
  * same Media3 composition the exporter encodes, so cuts, looks, framing and captions match.
  */
-@OptIn(UnstableApi::class)
+// CompositionPlayer is @ExperimentalApi in Media3 1.11: it previews exactly the composition the
+// exporter encodes, which is worth the risk; re-check it on every Media3 upgrade.
+@OptIn(UnstableApi::class, ExperimentalApi::class)
 class EditorViewModel(private val graph: AppGraph, val projectId: String) : ViewModel() {
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state
