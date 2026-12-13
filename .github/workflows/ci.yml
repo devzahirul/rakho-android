@@ -1,0 +1,280 @@
+# Pull request and main-branch checks, one job per test layer. Every job must pass before
+# merge; docs/ci-cd.md lists the branch protection settings that make them required.
+# Actions are pinned to full commit SHAs; Dependabot proposes updates.
+#
+#   unit          JVM tests of the editing and recovery rules, 100 % line coverage enforced
+#   integration   Robolectric: Room on bundled SQLite, Media3 extractor/muxer on real fixture
+#                 media checked by the independent verifier, app wiring
+#   fixture       the fixture generator, frame verifier and host rescue protocol
+#   build         lint, debug/preview/release builds, release hook scan, APK artifacts
+#   instrumented  connected tests on the oldest and newest supported Android releases
+#   e2e           standard and rescued exports on an emulator's real codecs, verified frame by frame
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "21"
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  wrapper:
+    name: Gradle wrapper is genuine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+  workflows:
+    name: Workflow lint (actionlint + shellcheck)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: actionlint
+        run: |
+          curl -sSfL -o actionlint.tgz https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tgz" | sha256sum -c -
+          tar xzf actionlint.tgz actionlint
+          ./actionlint -color
+
+  design:
+    name: Design handoff checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: node tools/verify.cjs
+
+  fixture:
+    name: Fixture, verifier and host rescue protocol
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/fixture-tools
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Self-tests
+        run: python -m unittest discover -s tools/fixture -v
+
+  unit:
+    name: Unit tests and coverage gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Domain tests with 100 % line coverage gate
+        run: tools/ci/gradle_retry.sh :domain:test :domain:koverVerify :domain:koverXmlReport :domain:koverHtmlReport
+      - name: Coverage summary
+        if: always()
+        run: python3 tools/ci/coverage_summary.py domain/build/reports/kover/report.xml >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: unit-reports
+          path: |
+            domain/build/reports/
+            domain/build/test-results/
+          retention-days: 14
+
+  integration:
+    name: Robolectric integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: ./.github/actions/fixture-tools
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Generate the small fixture and host-rendered sections
+        run: |
+          python tools/fixture/generate.py --out fixtures/dhaka-diaries-small --width 270 --height 480
+          python tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries-small --work fixtures/dhaka-diaries-small/rescue
+      - name: Robolectric tests with coverage (fixtures required)
+        run: >
+          tools/ci/gradle_retry.sh -Prakho.requireFixtures=true
+          :data:testDebugUnitTest :media:testDebugUnitTest :app:testDebugUnitTest
+          :data:koverVerifyDebug :media:koverVerifyDebug :app:koverVerifyDebug
+          :data:koverXmlReportDebug :media:koverXmlReportDebug :app:koverXmlReportDebug
+          :data:koverHtmlReportDebug :media:koverHtmlReportDebug :app:koverHtmlReportDebug
+      - name: Explain failures
+        if: failure()
+        run: python3 tools/ci/print_test_failures.py '**/build/test-results/**/*.xml'
+      - name: Coverage summary
+        if: always()
+        run: python3 tools/ci/coverage_summary.py ./*/build/reports/kover/reportDebug.xml >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-reports
+          path: |
+            */build/reports/
+            */build/test-results/
+          retention-days: 14
+
+  build:
+    name: Lint and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read # code scanning upload reads the workflow run
+      security-events: write # upload lint SARIF to code scanning
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Lint, debug, preview and unsigned release builds
+        run: tools/ci/gradle_retry.sh lint assembleDebug assemblePreview assembleRelease bundleRelease
+      - name: Release and preview builds contain no test hooks
+        run: |
+          python3 tools/ci/check_release.py app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 tools/ci/check_release.py app/build/outputs/apk/preview/app-preview.apk
+      # Code scanning needs a public repository or GitHub Code Security on a private one; set the
+      # repository variable CODE_SCANNING=true once it is available. Lint itself gates the build.
+      - name: Upload lint SARIF
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.repository.private || vars.CODE_SCANNING == 'true')
+        uses: github/codeql-action/upload-sarif@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+        with:
+          sarif_file: app/build/reports/lint-results-debug.sarif
+          category: android-lint
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: lint-reports
+          path: "*/build/reports/lint-results-*"
+          retention-days: 14
+      - name: Upload APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apks-${{ github.run_number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/preview/app-preview.apk
+          retention-days: 30
+
+  instrumented:
+    name: Instrumented tests (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36] # oldest and newest supported releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/emulator-host
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Build test APKs
+        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
+      - name: Connected tests (end-to-end export class runs in the e2e job)
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.api >= 34 && 'google_apis' || 'default' }}
+          disable-animations: true
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest
+      - name: Explain failures
+        if: failure()
+        run: python3 tools/ci/print_test_failures.py '**/build/outputs/androidTest-results/**/*.xml'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: instrumented-${{ matrix.api }}-reports
+          path: |
+            */build/reports/androidTests/
+            */build/outputs/androidTest-results/
+          retention-days: 14
+
+  e2e:
+    name: End-to-end export on emulator (API ${{ matrix.api }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 36]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/emulator-host
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - uses: ./.github/actions/fixture-tools
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Generate a 360x640 fixture
+        run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+      - name: Build test APKs
+        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
+      - name: Standard and rescued exports on the emulator
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.api >= 34 && 'google_apis' || 'default' }}
+          disable-animations: true
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash tools/ci/emulator_export.sh fixtures/e2e evidence
+      - name: Verify every exported frame, join and click
+        run: |
+          status=0
+          for f in evidence/standard-*.mp4 evidence/rescued.mp4; do
+            python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
+          done
+          cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.api }}-evidence
+          path: |
+            evidence/
+            */build/reports/androidTests/
+          retention-days: 30
+
+  dependency-review:
+    name: Dependency review
+    # Like code scanning, needs a public repository or GitHub Code Security (CODE_SCANNING=true).
+    if: github.event_name == 'pull_request' && (!github.event.repository.private || vars.CODE_SCANNING == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure

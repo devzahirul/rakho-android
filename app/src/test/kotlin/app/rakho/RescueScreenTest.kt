@@ -1,0 +1,74 @@
+package app.rakho
+
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.rakho.data.RakhoDatabase
+import app.rakho.domain.export.FailureKind
+import app.rakho.domain.export.JobEvent
+import app.rakho.domain.export.JobFailure
+import app.rakho.domain.model.Clip
+import app.rakho.domain.model.ClipId
+import app.rakho.domain.model.SourceId
+import app.rakho.domain.model.Timeline
+import app.rakho.domain.render.OutputProfile
+import app.rakho.ui.export.ExportScreen
+import app.rakho.ui.theme.RakhoTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Screen 16 rendered from durable job state: the Dhaka Diaries failure at 00:34. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "en")
+class RescueScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun seededGraph(rescue: Boolean): Pair<AppGraph, String> = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = RakhoDatabase.build(Room.inMemoryDatabaseBuilder(context, RakhoDatabase::class.java))
+        val graph = AppGraph(context, db)
+        val seconds = listOf(7L, 8, 9, 8, 8)
+        val timeline = Timeline(clips = seconds.mapIndexed { i, s -> Clip(ClipId("c$i"), SourceId("s$i"), 0, s * 30) })
+        val draft = graph.projects.create("p", "Dhaka Diaries", timeline)
+        val profile = OutputProfile(width = 1080, height = 1920, videoBitrate = 12_000_000)
+        graph.exports.startOrGet("job", "a1", "p", draft.revision.id, profile, 1200, rescue)
+        graph.exports.apply("job", JobEvent.BeginChecks("a1"))
+        graph.exports.apply("job", JobEvent.ChecksPassed("a1"))
+        graph.exports.apply("job", JobEvent.SectionVerified("a1", 960))
+        graph.exports.apply("job", JobEvent.Failed("a1", JobFailure(FailureKind.DECODE_ERROR, frame = 1020)))
+        graph to "job"
+    }
+
+    @Test
+    fun `failure at 34 seconds shows the clip, the time, 80 percent saved and retry`() {
+        val (graph, job) = seededGraph(rescue = true)
+        compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        // The job arrives from Room on an IO thread, which Compose's idling does not track.
+        compose.waitUntilExactlyOneExists(hasText("80% saved"), TIMEOUT_MS)
+        compose.onNodeWithText("Export Rescue", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Stopped at 0:34.00", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Your phone couldn't process a frame in clip 5. The first 0:32.00 are saved.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("80% saved", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Try again", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Your edit is saved on this phone.", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `without rescue the screen says the export starts again`() {
+        val (graph, job) = seededGraph(rescue = false)
+        compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        compose.waitUntilAtLeastOneExists(hasText("This export did not use Export Rescue", substring = true), TIMEOUT_MS)
+        compose.onNodeWithText("This export did not use Export Rescue, so it starts again from the beginning.", useUnmergedTree = true).assertExists()
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 10_000L
+    }
+}

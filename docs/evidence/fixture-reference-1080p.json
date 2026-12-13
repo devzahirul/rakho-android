@@ -1,0 +1,32 @@
+{
+  "file": "reference.mp4",
+  "passed": true,
+  "failures": [],
+  "metrics": {
+    "codec": "h264",
+    "size": "1080x1920",
+    "rotation": 0,
+    "frame_rate": "30/1",
+    "decoded_frames": 1200,
+    "duplicates": 0,
+    "dropped": 0,
+    "reordered": 0,
+    "unreadable": 0,
+    "first_index": 0,
+    "last_index": 1199,
+    "max_step_ms": 33.334,
+    "min_step_ms": 33.333,
+    "first_pts_s": 0.0,
+    "video_duration_s": 40.0,
+    "audio_duration_s": 40.0,
+    "flashes": 41,
+    "clicks": 41,
+    "av_offset_ms": {
+      "min": -2.33,
+      "max": 0.04,
+      "mean": -0.25
+    },
+    "audio_priming_samples_discarded": 0
+  },
+  "fixtureRevision": 1
+}

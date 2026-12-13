@@ -1,0 +1,177 @@
+<resources>
+    <string name="app_name" translatable="false">Rakho</string>
+
+    <!-- 01 Welcome -->
+    <string name="welcome_title">Edit and finish your videos on this phone</string>
+    <string name="welcome_body">No account and no internet needed. Your clips stay on your phone until you save or share.</string>
+    <string name="welcome_language">App language</string>
+    <string name="welcome_recovery_note">Export Rescue can sometimes reuse finished parts of an export after a problem. It depends on the project and the phone.</string>
+    <string name="welcome_start">Start creating</string>
+
+    <!-- Navigation -->
+    <string name="nav_studio">Studio</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_exports">Exports</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- 02 Studio -->
+    <string name="studio_continue">Continue editing</string>
+    <string name="studio_all_projects">All projects</string>
+    <string name="studio_new_project">New project</string>
+    <string name="studio_terms">Free export · No watermark</string>
+    <string name="studio_recent">Recent drafts</string>
+    <string name="studio_empty">Start your first video. Pick clips from your phone and arrange them.</string>
+
+    <!-- 03–04 Import -->
+    <string name="import_title">Arrange clips</string>
+    <string name="import_name">Project name</string>
+    <string name="import_default_name">New project</string>
+    <string name="import_add">Add clips</string>
+    <string name="import_start">Start editing</string>
+    <string name="import_unreadable">This clip could not be read and was not added.</string>
+    <string name="move_earlier">Move earlier</string>
+    <string name="move_later">Move later</string>
+    <string name="remove">Remove</string>
+    <string name="aspect">Aspect ratio</string>
+
+    <!-- 05–12 Editor -->
+    <string name="saved_locally">Saved locally</string>
+    <string name="saving">Saving…</string>
+    <string name="save_failed">Not saved. Your edit is still here.</string>
+    <string name="retry">Retry</string>
+    <string name="undo">Undo</string>
+    <string name="redo">Redo</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="frame_back">Previous frame</string>
+    <string name="frame_forward">Next frame</string>
+    <string name="export">Export</string>
+    <string name="tool_split">Split</string>
+    <string name="tool_trim">Trim</string>
+    <string name="tool_delete">Delete clip</string>
+    <string name="tool_audio">Audio</string>
+    <string name="tool_captions">Captions</string>
+    <string name="tool_looks">Looks</string>
+    <string name="tool_canvas">Canvas</string>
+    <string name="trim_start">Start</string>
+    <string name="trim_end">End</string>
+    <string name="trim_result">Clip length %s</string>
+    <string name="apply">Apply</string>
+    <string name="cancel">Cancel</string>
+    <string name="caption_add">Add caption at playhead</string>
+    <string name="caption_text">Caption text</string>
+    <string name="caption_seconds">Show for (seconds)</string>
+    <string name="music_pick">Choose music</string>
+    <string name="music_remove">Remove music</string>
+    <string name="music_volume">Music volume</string>
+    <string name="clip_volume">Clip volume</string>
+    <string name="clip_mute">Mute clip</string>
+    <string name="no_audio">This clip has no sound.</string>
+    <string name="look_none">None</string>
+    <string name="look_intensity">Intensity</string>
+    <string name="look_all">Apply to all clips</string>
+    <string name="fit_fill">Fill</string>
+    <string name="fit_fit">Fit</string>
+    <string name="edit_rejected">That change can\'t be applied: %s</string>
+
+    <!-- 13–15 Export -->
+    <string name="export_settings">Export settings</string>
+    <string name="export_quality">Quality</string>
+    <string name="export_rescue">Export Rescue (experimental)</string>
+    <string name="export_rescue_body">Saves verified 4-second parts so a failed export can resume. Uses more temporary space.</string>
+    <string name="export_estimate">About %1$s · needs %2$s free while exporting</string>
+    <string name="export_cost">Free · No watermark</string>
+    <string name="export_start">Start export</string>
+    <string name="export_progress">Exporting</string>
+    <string name="export_verified">%1$s of %2$s verified</string>
+    <string name="export_checking">Checking clips, space and codecs</string>
+    <string name="export_assembling">Joining and checking the video</string>
+    <string name="export_publishing">Saving to your gallery</string>
+    <string name="export_pause">Pause</string>
+    <string name="export_cancel">Cancel export</string>
+    <string name="export_cancel_publishing">Almost done. Saving can\'t be cancelled now.</string>
+    <string name="export_background">You can leave the app. Rakho keeps exporting and shows progress in a notification.</string>
+    <string name="export_foreground_only">Keep Rakho open while exporting. On this Android version, leaving the app pauses the export.</string>
+    <string name="export_paused">Paused</string>
+    <string name="resume">Resume</string>
+
+    <!-- 16–18 Rescue -->
+    <string name="rescue_title">Export Rescue</string>
+    <string name="rescue_paused_at">Stopped at %s</string>
+    <string name="rescue_saved">%d%% saved</string>
+    <string name="rescue_reason_clip">Your phone couldn\'t process a frame in clip %1$d. The first %2$s are saved.</string>
+    <string name="rescue_reason_unknown">The export stopped and we don\'t know exactly why. Verified parts are saved.</string>
+    <string name="rescue_copy_title">Fix just this clip</string>
+    <string name="rescue_copy_body">Make a compatible copy of the clip for this export only. Your original stays untouched.</string>
+    <string name="rescue_use_copy">Use copy &amp; resume</string>
+    <string name="rescue_retry">Try again</string>
+    <string name="rescue_relink">Find the missing clip</string>
+    <string name="rescue_free_space">Free up space on your phone, then try again.</string>
+    <string name="rescue_edit_safe">Your edit is saved on this phone.</string>
+    <string name="rescue_not_enabled">This export did not use Export Rescue, so it starts again from the beginning.</string>
+
+    <!-- 19 Saved -->
+    <string name="saved_title">Saved to your gallery</string>
+    <string name="saved_details">%1$s · %2$s · %3$s</string>
+    <string name="share_video">Share video</string>
+    <string name="open_video">Open</string>
+    <string name="done">Done</string>
+    <string name="video_deleted">This video was deleted from your gallery. Your draft is still here.</string>
+
+    <!-- 20 Exports -->
+    <string name="exports_empty">Videos you export appear here.</string>
+    <string name="filter_all">All</string>
+    <string name="filter_active">Active</string>
+    <string name="filter_needs_attention">Needs attention</string>
+    <string name="filter_completed">Completed</string>
+    <string name="state_queued">Waiting</string>
+    <string name="state_checking">Checking</string>
+    <string name="state_rendering">Exporting</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_needs_input">Needs your help</string>
+    <string name="state_assembling">Joining</string>
+    <string name="state_publishing">Saving</string>
+    <string name="state_completed">Completed</string>
+    <string name="state_failed">Stopped</string>
+    <string name="state_cancelled">Cancelled</string>
+
+    <!-- 21–22 Projects -->
+    <string name="projects_search">Search projects</string>
+    <string name="projects_no_match">No projects match “%s”.</string>
+    <string name="projects_show_archived">Show archived</string>
+    <string name="archive">Archive</string>
+    <string name="unarchive">Unarchive</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete this draft and its history? Your original clips and any videos you already saved stay on your phone.</string>
+    <string name="delete_blocked">An export of this draft can still be resumed. Cancel it first.</string>
+    <string name="history">Version history</string>
+    <string name="restore_copy">Restore a copy</string>
+    <string name="restored_name">%s (restored)</string>
+    <string name="revision_label">Version %1$d · %2$s</string>
+
+    <!-- 24 Settings -->
+    <string name="settings_language">App language</string>
+    <string name="settings_language_system">Follow the phone</string>
+    <string name="settings_storage">Temporary storage</string>
+    <string name="settings_reclaimable">%s can be cleared. Exports you can still resume are kept.</string>
+    <string name="settings_clear">Clear</string>
+    <string name="settings_history">Keep version history</string>
+    <string name="settings_about">About this preview</string>
+    <string name="settings_version">Version %s</string>
+    <string name="settings_licenses">Fonts: Manrope and Noto Sans Bengali, SIL Open Font License 1.1.</string>
+
+    <string name="notification_channel">Exports</string>
+
+    <plurals name="import_count">
+        <item quantity="one">%1$d clip · %2$s</item>
+        <item quantity="other">%1$d clips · %2$s</item>
+    </plurals>
+    <plurals name="caption_affected">
+        <item quantity="one">%d caption moved or shortened</item>
+        <item quantity="other">%d captions moved or shortened</item>
+    </plurals>
+    <plurals name="settings_history_value">
+        <item quantity="one">Last %d version</item>
+        <item quantity="other">Last %d versions</item>
+    </plurals>
+</resources>

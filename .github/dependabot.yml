@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      # Media3 artifacts must move together; Compose and AndroidX tooling likewise.
+      media3:
+        patterns: ["androidx.media3:*"]
+      compose:
+        patterns: ["androidx.compose*:*", "org.jetbrains.kotlin*:*", "com.google.devtools.ksp*"]
+      androidx:
+        patterns: ["androidx.*"]
+        exclude-patterns: ["androidx.media3:*", "androidx.compose*:*"]
+    open-pull-requests-limit: 10
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /tools/fixture
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly

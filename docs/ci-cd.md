@@ -1,0 +1,91 @@
+# CI/CD, testing and preview builds
+
+Everything below runs on GitHub Actions. Every action is pinned to a full commit SHA, and Dependabot proposes updates weekly. Release signing keys never reach pull-request jobs.
+
+## Test layers
+
+| Layer | Job | What it proves | Gate |
+| --- | --- | --- | --- |
+| Unit | `Unit tests and coverage gate` | Editing, timing, section planning, reuse, job state, publishing and preflight rules in `:domain` | All tests pass. **100 % line coverage** enforced by Kover; branch coverage ratchet at 64 % (the rest is compiler-generated `equals`/`hashCode`/`copy`) |
+| Integration (Robolectric) | `Robolectric integration tests` | Room on the bundled SQLite build, migrations, atomic commits, pruning and job leases. Media3 extractor and muxer assembling **real H.264/AAC fixture sections**, checked by the independent Python verifier. The render graph shared by preview and export. The Export Rescue screen | All tests pass with fixtures required. Coverage ratchets: `:data` 80 % lines, `:media` 42 %, `:app` 11 % (measured 81.5 %, 42.9 % and 11.8 %; Room-generated code excluded) |
+| Fixture and protocol | `Fixture, verifier and host rescue protocol` | The verifier rejects duplicated, dropped and swapped frames, drift beyond one frame, truncation and profile mismatches. The host rescue proof and its failure cases | All self-tests pass |
+| Build | `Lint and builds` | Android lint with warnings as errors, debug, preview and release builds, and a scan proving release and preview APKs contain no failure-injection code | No lint errors, all variants build, scan passes |
+| Instrumented | `Instrumented tests (API 29 / 36)` | Connected tests on the oldest and newest supported Android releases | All pass |
+| End to end | `End-to-end export on emulator (API 29 / 36)` | A standard export and a rescued export of the Dhaka Diaries fixture with the production coordinator and the emulator's real codecs. A failure is injected at frame 1,020, eight sections are reused and the result is published once. Every exported frame, join and click is decoded and checked by `verify.py` | Both exports pass the verifier |
+| Workflow lint | `Workflow lint` | actionlint and shellcheck over every workflow | Clean |
+| Supply chain | `Dependency review`, CodeQL | Vulnerable dependencies in pull requests; static analysis of Kotlin, Python and workflows | No moderate or higher advisories |
+
+The nightly workflow repeats the host proof at full 1080 × 1920 with both AVC and 4K HEVC fixtures, and runs the emulator export at 720p. Results are attached as artifacts.
+
+Emulators supplement the physical-device matrix in [quality-and-release.md](quality-and-release.md). They cannot replace it: emulator codecs are software implementations.
+
+### What "coverage" means here
+
+`:domain` holds every rule that decides whether a saved edit, a reused section or a published file is correct. It is fully covered by line, and CI fails on a single unexecuted line (demonstrated in the commit that added the gate). Android-facing code (`:data`, `:media`, `:app`) is covered by Robolectric, instrumented and end-to-end tests. Its JVM line coverage is gated as a ratchet at the measured level, not at 100 %, because codec, surface, service and most UI paths only execute on a device. There, the emulator end-to-end job runs them against the real media stack.
+
+CI retries a Gradle command only when its log shows a repository error, such as HTTP 429 from Maven Central ([gradle_retry.sh](../tools/ci/gradle_retry.sh)). Test and compile failures fail immediately.
+
+## Code scanning
+
+CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Once either applies, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
+
+## Branch protection
+
+In **Settings → Branches → Add rule** for `main`, require a pull request and these status checks:
+
+`Gradle wrapper is genuine`, `Workflow lint (actionlint + shellcheck)`, `Design handoff checks`, `Fixture, verifier and host rescue protocol`, `Unit tests and coverage gate`, `Robolectric integration tests`, `Lint and builds`, `Instrumented tests (API 29)`, `Instrumented tests (API 36)`, `End-to-end export on emulator (API 29)`, `End-to-end export on emulator (API 36)`, `Dependency review`.
+
+## Preview APK for testers
+
+Every push to `main` or a `claude/**` branch runs **Preview APK**, which:
+
+1. Builds the `preview` variant: release code with R8 shrinking, application ID `app.rakho.preview`, installable beside a future Play build.
+2. Scans it for test hooks.
+3. Attaches it to the workflow run as an artifact.
+4. Publishes it to the rolling **preview** prerelease. The newest build is always at:
+
+   `https://github.com/<owner>/<repo>/releases/download/preview/rakho-preview.apk`
+
+While the repository is private, the link works only for signed-in collaborators.
+
+**Stable signing (recommended).** Without these repository secrets, previews are signed with the runner's debug key, so each new preview must be installed after uninstalling the last. Create a separate preview key (never the Play upload key):
+
+```sh
+keytool -genkeypair -v -keystore preview.jks -alias preview -keyalg RSA -keysize 4096 -validity 9125
+base64 -w0 preview.jks
+```
+
+Add `RAKHO_PREVIEW_KEYSTORE_BASE64`, `RAKHO_PREVIEW_STORE_PASSWORD`, `RAKHO_PREVIEW_KEY_ALIAS` and `RAKHO_PREVIEW_KEY_PASSWORD` under **Settings → Secrets and variables → Actions**.
+
+**Feedback.** Testers use the **Preview feedback** issue form, which asks for the preview version, phone, Android version, area and severity, and reminds them to keep private footage out.
+
+## Release
+
+Pushing a tag `vX.Y.Z` runs **Release** in the protected `play-release` environment. Add required reviewers to that environment and keep the upload key secrets there, not in repository secrets. The job:
+
+- runs lint and the tests;
+- builds a signed bundle and APK, and verifies both signatures;
+- scans for test hooks;
+- records SHA-256 digests and a build provenance attestation;
+- keeps R8 mappings as a private artifact;
+- drafts a GitHub release.
+
+Optionally, `workflow_dispatch` with a Play track uploads a **draft** to Google Play using `PLAY_SERVICE_ACCOUNT_JSON`. Publishing stays a manual decision recorded in the release issue.
+
+## Running the checks locally
+
+```sh
+./gradlew :domain:test :domain:koverVerify
+python3 tools/fixture/generate.py --out fixtures/dhaka-diaries-small --width 270 --height 480
+python3 tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries-small --work fixtures/dhaka-diaries-small/rescue
+./gradlew -Prakho.requireFixtures=true testDebugUnitTest lint assembleDebug assemblePreview
+python3 -m unittest discover -s tools/fixture
+```
+
+With an emulator or device attached:
+
+```sh
+python3 tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+bash tools/ci/emulator_export.sh fixtures/e2e evidence
+python3 tools/fixture/verify.py evidence/rescued.mp4
+```
