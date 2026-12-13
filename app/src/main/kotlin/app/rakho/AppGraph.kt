@@ -8,6 +8,7 @@ import app.rakho.data.SourceRepository
 import app.rakho.export.ExportCoordinator
 import app.rakho.export.ExportLauncher
 import app.rakho.settings.Preferences
+import app.rakho.media.AacPrimingCache
 import app.rakho.media.GalleryPublisher
 import app.rakho.media.MediaRenderer
 import app.rakho.media.SectionStore
@@ -27,7 +28,9 @@ class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.ope
     val sources = SourceRepository(database)
     val exports = ExportRepository(database)
     val prober = SourceProber(app)
-    val renderer = MediaRenderer(app)
+    /** Measured AAC encoder priming per device build; see AacPriming. */
+    val priming = AacPrimingCache(app.getSharedPreferences("aac_priming", Context.MODE_PRIVATE))
+    val renderer = MediaRenderer(app, priming)
 
     /** Recoverable work lives in durable app-private storage, excluded from backup (see backup rules). */
     val sectionStore = SectionStore(File(app.filesDir, "exports"), SectionVerifier(app))

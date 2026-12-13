@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Rakho</string>
+    <string name="app_name" translatable="false">Rakho</string>
 
     <!-- 01 Welcome -->
     <string name="welcome_title">Edit and finish your videos on this phone</string>

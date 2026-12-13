@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Codec
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.ExportException
@@ -35,7 +36,7 @@ data class RenderResult(val durationMs: Long, val videoEncoder: String?, val aud
  * (the caller owns temporary files).
  */
 @OptIn(UnstableApi::class)
-class MediaRenderer(private val context: Context) {
+class MediaRenderer(private val context: Context, private val priming: AacPrimingCache? = null) {
 
     /**
      * Encodes a video-only section. Encoder fallback is disabled: a silent change of size or
@@ -53,8 +54,8 @@ class MediaRenderer(private val context: Context) {
     suspend fun renderFull(composition: Composition, profile: OutputProfile, out: File, onProgress: (Int) -> Unit = {}): RenderResult =
         run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = true), onProgress)
 
-    private fun encoderFactory(profile: OutputProfile, keyFrameSeconds: Float, allowFallback: Boolean) =
-        DefaultEncoderFactory.Builder(context)
+    private fun encoderFactory(profile: OutputProfile, keyFrameSeconds: Float, allowFallback: Boolean): Codec.EncoderFactory {
+        val base = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(
                 VideoEncoderSettings.Builder()
                     .setBitrate(profile.videoBitrate)
@@ -63,8 +64,11 @@ class MediaRenderer(private val context: Context) {
             )
             .setEnableFallback(allowFallback)
             .build()
+        // Report each AAC encoder's measured priming so audio is shifted by the true delay.
+        return priming?.let { PrimingCorrectedEncoderFactory(base, it) } ?: base
+    }
 
-    private suspend fun run(composition: Composition, out: File, factory: DefaultEncoderFactory, onProgress: (Int) -> Unit): RenderResult =
+    private suspend fun run(composition: Composition, out: File, factory: Codec.EncoderFactory, onProgress: (Int) -> Unit): RenderResult =
         withContext(Dispatchers.Main.immediate) {
             coroutineScope {
                 var fallback = false

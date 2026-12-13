@@ -244,11 +244,13 @@ jobs:
           script: bash tools/ci/emulator_export.sh fixtures/e2e evidence
       - name: Verify every exported frame, join and click
         run: |
-          set -o pipefail
+          status=0
           for f in evidence/standard.mp4 evidence/rescued.mp4; do
-            python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            cat "${f%.mp4}.txt" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -74,9 +74,12 @@ jobs:
           script: bash tools/ci/emulator_export.sh fixtures/dhaka-diaries-720 evidence/api-${{ matrix.api }}
       - name: Verify exported files
         run: |
+          status=0
           for f in evidence/api-${{ matrix.api }}/*.mp4; do
-            python tools/fixture/verify.py "$f" --profile 720p-avc --json "${f%.mp4}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            python tools/fixture/verify.py "$f" --profile 720p-avc --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            cat "${f%.mp4}.txt" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
