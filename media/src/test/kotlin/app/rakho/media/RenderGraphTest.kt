@@ -2,6 +2,7 @@ package app.rakho.media
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import app.rakho.domain.edit.EditResult
@@ -108,5 +109,55 @@ class RenderGraphTest {
         val shortSong = (editor.setMusic(base, MusicTrack(SourceId("m"), sourceStartUs = 50_000_000)) as EditResult.Applied).timeline
         assertThat(graph.full(shortSong, profile).sequences[1].editedMediaItems.single().mediaItem.clippingConfiguration.endPositionUs)
             .isEqualTo(60_000_000L)
+    }
+
+    private fun targetRate(effect: androidx.media3.common.Effect): Float =
+        FrameDropEffect::class.java.getDeclaredField("targetFrameRate").apply { isAccessible = true }.getFloat(effect)
+
+    /** Clip 0 is 60 fps, 1 is 30 fps, 2 is a variable-rate camera clip, 3 and 4 have no measurement. */
+    private val rates = mapOf(SourceId("s0") to 60f, SourceId("s1") to 30f, SourceId("s2") to 29.9f)
+    private val measured = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs }, frameRates = { rates[it] })
+
+    private fun drops(effects: List<androidx.media3.common.Effect>) = effects.filterIsInstance<FrameDropEffect>()
+
+    @Test
+    fun `export drops frames only for clips recorded faster than the project (issue 54)`() {
+        val p = plan(base)
+        for (section in p.sections) {
+            val item = measured.section(base, section, profile).sequences.single().editedMediaItems.single()
+            val effects = item.effects.videoEffects
+            if (section.inputs.single().sourceId == SourceId("s0")) {
+                assertThat(effects.first()).isInstanceOf(FrameDropEffect::class.java)
+                assertThat(targetRate(effects.first())).isEqualTo(30f)
+                assertThat(drops(effects)).hasSize(1)
+            } else {
+                // 30 fps input lost one frame per section with the effect applied (CI, 1,188 of 1,200).
+                assertThat(drops(effects)).isEmpty()
+            }
+        }
+        val fallback = measured.full(base, profile, forExport = true).sequences[0].editedMediaItems
+        assertThat(fallback.map { drops(it.effects.videoEffects).size }).containsExactly(1, 0, 0, 0, 0).inOrder()
+    }
+
+    @Test
+    fun `the preview keeps every frame`() {
+        val preview = measured.full(base, profile).sequences[0].editedMediaItems
+        assertThat(preview.all { drops(it.effects.videoEffects).isEmpty() }).isTrue()
+    }
+
+    @Test
+    fun `without a measured rate nothing is dropped`() {
+        val p = plan(base)
+        assertThat(p.sections.all { drops(graph.section(base, it, profile).sequences.single().editedMediaItems.single().effects.videoEffects).isEmpty() }).isTrue()
+    }
+
+    @Test
+    fun `frame dropping follows the project rate`() {
+        val ntsc = base.copy(rate = app.rakho.domain.time.FrameRate(30000, 1001))
+        val effect = measured.full(ntsc, profile, forExport = true).sequences[0].editedMediaItems[0].effects.videoEffects.first()
+        assertThat(targetRate(effect)).isWithin(0.001f).of(29.97f)
+        // Just above a 29.97 project is still within the margin.
+        val near = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs }, frameRates = { 31f })
+        assertThat(drops(near.full(ntsc, profile, forExport = true).sequences[0].editedMediaItems[0].effects.videoEffects)).isEmpty()
     }
 }
