@@ -25,6 +25,10 @@ Emulators supplement the physical-device matrix in [quality-and-release.md](qual
 
 CI retries a Gradle command only when its log shows a repository error, such as HTTP 429 from Maven Central ([gradle_retry.sh](../tools/ci/gradle_retry.sh)). Test and compile failures fail immediately.
 
+## Code scanning
+
+CodeQL and the lint SARIF upload need a public repository, or GitHub Code Security on a private one. Once either applies, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then both are skipped. Lint still fails the build on any error.
+
 ## Branch protection
 
 In **Settings → Branches → Add rule** for `main`, require a pull request and these status checks:

@@ -140,6 +140,7 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
+      actions: read # code scanning upload reads the workflow run
       security-events: write # upload lint SARIF to code scanning
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -152,8 +153,10 @@ jobs:
         run: |
           python3 tools/ci/check_release.py app/build/outputs/apk/release/app-release-unsigned.apk
           python3 tools/ci/check_release.py app/build/outputs/apk/preview/app-preview.apk
+      # Code scanning needs a public repository or GitHub Code Security on a private one; set the
+      # repository variable CODE_SCANNING=true once it is available. Lint itself gates the build.
       - name: Upload lint SARIF
-        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.repository.private || vars.CODE_SCANNING == 'true')
         uses: github/codeql-action/upload-sarif@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
         with:
           sarif_file: app/build/reports/lint-results-debug.sarif
