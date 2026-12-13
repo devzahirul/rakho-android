@@ -24,6 +24,7 @@
     <string name="move_later">পরে সরান</string>
     <string name="remove">সরান</string>
     <string name="aspect">অনুপাত</string>
+    <string name="preview_unavailable">এই ক্লিপগুলোর প্রিভিউ দেখানো যাচ্ছে না। আপনার সম্পাদনা সেভ আছে এবং এক্সপোর্ট কাজ করবে।</string>
     <string name="saved_locally">ফোনে সেভ হয়েছে</string>
     <string name="saving">সেভ হচ্ছে…</string>
     <string name="save_failed">সেভ হয়নি। আপনার পরিবর্তন এখনো আছে।</string>

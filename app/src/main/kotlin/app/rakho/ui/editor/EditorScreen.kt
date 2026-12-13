@@ -121,6 +121,10 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             Box(Modifier.aspectRatio(aspect.widthRatio.toFloat() / aspect.heightRatio, matchHeightConstraintsFirst = true)
                 .background(Rakho.Surface, RoundedCornerShape(16.dp))) {
                 PlayerSurface(vm.player, Modifier.fillMaxSize())
+                if (s.previewUnavailable) {
+                    Text(stringResource(R.string.preview_unavailable), color = Rakho.Muted,
+                        modifier = Modifier.align(Alignment.Center).padding(16.dp))
+                }
             }
         }
 

@@ -59,6 +59,8 @@ data class EditorState(
     /** Shown after an edit that moved, shortened or removed captions. */
     val effects: EditEffects? = null,
     val rejection: String? = null,
+    /** True when the preview cannot play. Editing and saving still work. */
+    val previewUnavailable: Boolean = false,
 )
 
 /**
@@ -82,6 +84,11 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     val player: CompositionPlayer = CompositionPlayer.Builder(graph.appContext).build().apply {
         addListener(object : Player.Listener {
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w(TAG, "preview error ${error.errorCodeName}")
+                _state.update { it.copy(previewUnavailable = true, playing = false) }
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.update { it.copy(playing = isPlaying) }
                 if (isPlaying) startTicker() else ticker?.cancel()
@@ -107,13 +114,25 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         refreshPreview()
     }
 
+    /**
+     * Rebuilds the preview from the current timeline. A preview problem must never take the
+     * editor down with it: the edit is already saved, so failures only disable the preview.
+     */
     private fun refreshPreview() {
-        val t = _state.value.timeline
-        if (t.clips.isEmpty() || t.sourceIds.any { it !in uris }) return
+        val s = _state.value
+        val t = s.timeline
+        if (t.clips.isEmpty() || t.sourceIds.any { it !in uris || it !in s.sources }) return
         val profile = OutputProfile.of(Quality.P720, t.canvas.aspect)
-        val position = t.rate.startUs(_state.value.playhead.coerceAtMost((t.durationFrames - 1).coerceAtLeast(0))) / 1000
-        player.setComposition(RenderGraph({ uris.getValue(it) }).full(t, profile), position)
-        player.prepare()
+        val position = t.rate.startUs(s.playhead.coerceAtMost((t.durationFrames - 1).coerceAtLeast(0))) / 1000
+        try {
+            val graph = RenderGraph({ uris.getValue(it) }, { s.sources.getValue(it).durationUs })
+            player.setComposition(graph.full(t, profile), position)
+            player.prepare()
+            _state.update { it.copy(previewUnavailable = false) }
+        } catch (e: RuntimeException) {
+            android.util.Log.w(TAG, "preview unavailable: ${e.javaClass.simpleName}")
+            _state.update { it.copy(previewUnavailable = true) }
+        }
     }
 
     private fun startTicker() {
@@ -247,5 +266,9 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     override fun onCleared() {
         ticker?.cancel()
         player.release()
+    }
+
+    private companion object {
+        const val TAG = "RakhoEditor"
     }
 }

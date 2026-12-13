@@ -104,6 +104,38 @@ class ExportEndToEndTest {
         context.contentResolver.openInputStream(Uri.parse(uri))!!.use { input -> out.outputStream().use { input.copyTo(it) } }
     }
 
+    /**
+     * Opens the real editor on the fixture project and plays the preview. Preview 0.1.14 crashed
+     * here: CompositionPlayer requires each item's source duration, which export does not.
+     */
+    @Test
+    fun editorPreviewPlays() = runBlocking {
+        val dir = fixtureDir()
+        val (revision, _) = importFixture(dir)
+        val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId
+        val vm = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { app.rakho.ui.editor.EditorViewModel(graph, projectId) }
+        try {
+            val ready = kotlinx.coroutines.withTimeoutOrNull(30_000) {
+                while (true) {
+                    val state = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        Triple(vm.state.value.loading, vm.state.value.previewUnavailable, vm.player.playbackState)
+                    }
+                    assertEquals("preview reported unavailable", false, state.second)
+                    if (!state.first && state.third == androidx.media3.common.Player.STATE_READY) break
+                    kotlinx.coroutines.delay(100)
+                }
+            }
+            assertEquals("preview never became ready", Unit, ready)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.player.play() }
+            kotlinx.coroutines.delay(1_500)
+            val position = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.player.currentPosition }
+            assertEquals("preview did not advance (position $position ms)", true, position > 200)
+            assertEquals(false, vm.state.value.previewUnavailable)
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { vm.player.release() }
+        }
+    }
+
     /** Repeated because the failure it guards against was intermittent (see docs/export-rescue-proof.md). */
     @Test
     fun standardExport() = runBlocking {

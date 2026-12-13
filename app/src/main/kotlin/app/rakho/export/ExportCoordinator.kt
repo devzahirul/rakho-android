@@ -157,7 +157,7 @@ class ExportCoordinator(
                 if (!copy.isFile) {
                     val tmp = File(copy.path + ".part")
                     try {
-                        renderer.renderFull(RenderGraph({ uris.getValue(it) }).compatibilityCopy(s.id, profile), profile, tmp)
+                        renderer.renderFull(RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }).compatibilityCopy(s.id, profile), profile, tmp)
                     } catch (e: RenderException) {
                         tmp.delete()
                         return fail(jobId, attempt, JobFailure(FailureKind.DECODER_UNAVAILABLE, code = e.code.toString()))
@@ -180,7 +180,7 @@ class ExportCoordinator(
         event(jobId, JobEvent.SectionVerified(attempt, reuse))
 
         // ---- Video ----------------------------------------------------------------------
-        val graph = RenderGraph({ uris.getValue(it) })
+        val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs })
         val output = File(store.jobDir(jobId), OUTPUT)
         // Every export renders single-clip sections and joins them by remuxing. Emulator runs showed
         // Media3 occasionally showing a stale picture where two clips meet inside one composition,

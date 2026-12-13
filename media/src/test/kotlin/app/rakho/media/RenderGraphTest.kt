@@ -36,7 +36,7 @@ class RenderGraphTest {
     private var n = 0
     private val editor = TimelineEditor({ sources[it] }, IdGenerator { "c${n++}" })
     private val base = (editor.addClips(Timeline(), 0, sources.keys.filter { it.value != "m" }) as EditResult.Applied).timeline
-    private val graph = RenderGraph({ Uri.parse("file:///${it.value}.mp4") })
+    private val graph = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs })
     private val profile = OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16)
 
     private fun plan(t: Timeline) = (RenderPlanner("r").plan(t, sources, profile) as PlanResult.Ready).plan
@@ -90,5 +90,23 @@ class RenderGraphTest {
         assertThrows(IllegalArgumentException::class.java) { Looks.effects(Look("sepia", 0.5f)) }
         val copy = graph.compatibilityCopy(SourceId("s4"), profile)
         assertThat(copy.sequences.single().trackTypes).containsExactly(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)
+    }
+
+    @Test
+    fun `every item declares its source duration, as the editor preview requires`() {
+        // CompositionPlayer rejects items whose durationUs is unset; this crashed the editor in preview 0.1.14.
+        val t = (editor.setMusic(base, MusicTrack(SourceId("m"))) as EditResult.Applied).timeline
+        val p = plan(t)
+        val compositions = listOf(graph.full(t, profile), graph.audio(t), graph.compatibilityCopy(SourceId("s0"), profile)) +
+            p.sections.map { graph.section(t, it, profile) }
+        for (c in compositions) for (seq in c.sequences) for (item in seq.editedMediaItems) {
+            assertThat(item.durationUs).isNotEqualTo(C.TIME_UNSET)
+        }
+        assertThat(graph.full(t, profile).sequences[0].editedMediaItems.map { it.durationUs })
+            .containsExactly(7_000_000L, 8_000_000L, 9_000_000L, 8_000_000L, 8_000_000L).inOrder()
+        // Music ends where the song ends, not past it.
+        val shortSong = (editor.setMusic(base, MusicTrack(SourceId("m"), sourceStartUs = 50_000_000)) as EditResult.Applied).timeline
+        assertThat(graph.full(shortSong, profile).sequences[1].editedMediaItems.single().mediaItem.clippingConfiguration.endPositionUs)
+            .isEqualTo(60_000_000L)
     }
 }

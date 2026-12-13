@@ -36,6 +36,11 @@ import com.google.common.collect.ImmutableList
 @OptIn(UnstableApi::class)
 class RenderGraph(
     private val uris: (SourceId) -> Uri,
+    /**
+     * Full length of each source before clipping. CompositionPlayer (the editor preview) rejects
+     * items without it; Transformer tolerates its absence, which is why only the preview crashed.
+     */
+    private val durationsUs: (SourceId) -> Long,
     private val typeface: Typeface = Typeface.DEFAULT,
 ) {
     /** A video-only composition for one section, with captions at absolute timeline frames. */
@@ -44,7 +49,7 @@ class RenderGraph(
         val items = section.inputs.map { piece ->
             val clip = clipsById.getValue(piece.clipId)
             val endUs = piece.sourceStartUs + timeline.rate.startUs(piece.timelineRange.length)
-            EditedMediaItem.Builder(clippedItem(piece.sourceId, piece.sourceStartUs, endUs))
+            item(piece.sourceId, piece.sourceStartUs, endUs)
                 .setRemoveAudio(true)
                 .setEffects(Effects(emptyList(), Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
@@ -62,7 +67,7 @@ class RenderGraph(
     fun full(timeline: Timeline, profile: OutputProfile, extraEffects: List<Effect> = emptyList()): Composition {
         // Declaring both track types makes Transformer generate silence for clips without audio.
         val video = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItems(timeline.clips.map { clip ->
-            EditedMediaItem.Builder(clippedItem(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate)))
+            item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                 .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)),
                     Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
@@ -83,7 +88,7 @@ class RenderGraph(
         val clips = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).apply {
             for (clip in timeline.clips) {
                 addItem(
-                    EditedMediaItem.Builder(clippedItem(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate)))
+                    item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                         .setRemoveVideo(true)
                         .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)), emptyList()))
                         .build(),
@@ -98,7 +103,7 @@ class RenderGraph(
      * device cannot decode the original (e.g. 4K HEVC). The original file is never modified.
      */
     fun compatibilityCopy(source: SourceId, profile: OutputProfile): Composition {
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(uris(source)))
+        val item = EditedMediaItem.Builder(MediaItem.fromUri(uris(source))).setDurationUs(durationsUs(source))
             .setEffects(Effects(emptyList(), listOf(Presentation.createForShortSide(minOf(profile.width, profile.height)))))
             .build()
         return Composition.Builder(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItem(item).build()).build()
@@ -107,12 +112,18 @@ class RenderGraph(
     private fun musicSequence(timeline: Timeline): EditedMediaItemSequence? {
         val music = timeline.music ?: return null
         val durationUs = timeline.rate.startUs(timeline.durationFrames)
-        val item = EditedMediaItem.Builder(clippedItem(music.sourceId, music.sourceStartUs, music.sourceStartUs + durationUs))
+        // A song shorter than the video simply ends; never request a range past its end.
+        val end = minOf(music.sourceStartUs + durationUs, durationsUs(music.sourceId))
+        val item = item(music.sourceId, music.sourceStartUs, end)
             .setRemoveVideo(true)
             .setEffects(Effects(listOf(gain(music.gain)), emptyList()))
             .build()
         return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItem(item).build()
     }
+
+    /** An item showing [startUs, endUs) of [source], with the source's full duration declared. */
+    private fun item(source: SourceId, startUs: Long, endUs: Long): EditedMediaItem.Builder =
+        EditedMediaItem.Builder(clippedItem(source, startUs, endUs)).setDurationUs(durationsUs(source))
 
     private fun clippedItem(source: SourceId, startUs: Long, endUs: Long): MediaItem =
         MediaItem.Builder()
