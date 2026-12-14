@@ -11,14 +11,14 @@ remote=/data/local/tmp/rakho-fixture
 # E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
-classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest}
+classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest}
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4; do
+for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4 "$fixture"/hdr-hlg.mp4; do
   if [ -f "$extra" ]; then adb push "$extra" "$remote"/ > /dev/null; fi
 done
 
@@ -59,6 +59,11 @@ adb exec-out run-as "$pkg" cat files/e2e/orientation.json > "$out/orientation.js
 for name in $(python3 -c 'import json,sys; print(" ".join(c["file"] for c in json.load(open(sys.argv[1]))))' "$out/orientation.json"); do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done
+# HDR (issue #65): the result says whether this device converted it; the export only exists then.
+adb exec-out run-as "$pkg" cat files/e2e/hdr-result.txt > "$out/hdr-result.txt"
+if head -1 "$out/hdr-result.txt" | grep -qx converted; then
+  adb exec-out run-as "$pkg" cat files/e2e/hdr-export.mp4 > "$out/hdr-export.mp4"
+fi
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true
 ls -la "$out"
