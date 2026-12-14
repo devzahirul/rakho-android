@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
@@ -53,8 +55,16 @@ class ShareToRakhoEndToEndTest {
         val share = Intent(Intent.ACTION_SEND).setClassName(context, MainActivity::class.java.name).setType("video/mp4")
             .putExtra(Intent.EXTRA_STREAM, item).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ActivityScenario.launch<MainActivity>(share).use {
-            // Start editing is enabled once the clip is copied and probed.
-            compose.waitUntilAtLeastOneExists(hasText("Start editing") and hasClickAction() and isEnabled(), TIMEOUT_MS)
+            // Start editing is enabled once the clip is copied and probed. On a timeout, say what
+            // the screen shows instead (an unreadable or no-space message, or another screen).
+            try {
+                compose.waitUntilAtLeastOneExists(hasText("Start editing") and hasClickAction() and isEnabled(), TIMEOUT_MS)
+            } catch (e: Throwable) {
+                val screen = runCatching { compose.onRoot(useUnmergedTree = true).printToString() }.getOrElse { "no screen: $it" }
+                val copies = File(context.filesDir, "shared").listFiles().orEmpty().map { "${it.name} ${it.length()}" }
+                val free = android.os.StatFs(context.filesDir.path).availableBytes
+                throw AssertionError("shared clip never became editable; copies=$copies free=$free\n$screen", e)
+            }
             compose.onNodeWithText("Start editing").performScrollTo().performClick()
             var created: String? = null
             compose.waitUntil(TIMEOUT_MS) {
