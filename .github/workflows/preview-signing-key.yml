@@ -1,0 +1,32 @@
+# Makes the preview key on a runner, saves the 4 secrets. Needs secret SECRETS_ADMIN_TOKEN:
+# fine-grained PAT, this repo only, Secrets read/write. Delete it after.
+name: Create preview signing key
+on:
+  workflow_dispatch:
+    inputs:
+      confirm: {description: Type replace to overwrite, required: false, default: ""}
+permissions: {contents: read}
+jobs:
+  create:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.SECRETS_ADMIN_TOKEN }}
+          REPO: ${{ github.repository }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || { echo "::error::Add SECRETS_ADMIN_TOKEN first"; exit 1; }
+          if gh secret list -R "$REPO" | grep -q '^RAKHO_PREVIEW_KEYSTORE_BASE64' && [ "$CONFIRM" != replace ]; then
+            echo "::error::Key exists; run with replace"; exit 1; fi
+          RAKHO_PASS=$(openssl rand -hex 24); echo "::add-mask::$RAKHO_PASS"; export RAKHO_PASS
+          ks="$RUNNER_TEMP/p.jks"; trap 'rm -f "$ks"' EXIT
+          keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias preview -keyalg RSA \
+            -keysize 4096 -validity 9125 -dname "CN=Rakho Preview" \
+            -storepass:env RAKHO_PASS -keypass:env RAKHO_PASS
+          base64 -w0 "$ks" | gh secret set RAKHO_PREVIEW_KEYSTORE_BASE64 -R "$REPO"
+          printf '%s' "$RAKHO_PASS" | gh secret set RAKHO_PREVIEW_STORE_PASSWORD -R "$REPO"
+          printf preview | gh secret set RAKHO_PREVIEW_KEY_ALIAS -R "$REPO"
+          printf '%s' "$RAKHO_PASS" | gh secret set RAKHO_PREVIEW_KEY_PASSWORD -R "$REPO"
+          gh secret list -R "$REPO" | grep RAKHO_PREVIEW
