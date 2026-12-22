@@ -117,8 +117,8 @@ private suspend fun downloadedPacks(graph: AppGraph): List<Pack> {
         emptyList()
     }
     val speech = try {
-        val models = graph.voskSpeech.models.associateBy { it.name }
-        graph.voskSpeech.store.installed().mapNotNull { name -> models[name]?.let { Pack(name, it.locale.toLanguageTag(), speech = true) } }
+        val locales = graph.voskSpeech.models.associate { it.name to it.locale } + graph.sherpaSpeech.models.associate { it.name to it.locale }
+        graph.voskSpeech.store.installed().mapNotNull { name -> locales[name]?.let { Pack(name, it.toLanguageTag(), speech = true) } }
     } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         emptyList()

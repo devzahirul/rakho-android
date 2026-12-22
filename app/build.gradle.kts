@@ -64,6 +64,10 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
+            // Phones only: native code for emulators and Chromebooks would double this APK, which
+            // holds every processor type. Play sends each device just its own.
+            //noinspection ChromeOsAbiSupport
+            ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
             matchingFallbacks += "release"
             signingConfig = if (previewKeystore != null) signingConfigs.getByName("preview") else signingConfigs.getByName("debug")
         }
@@ -105,6 +109,8 @@ android {
 
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*")
+        // sherpa-onnx's C and C++ interfaces, 3 MB a phone: the app uses only the Kotlin one.
+        jniLibs.excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
     }
 }
 
@@ -145,6 +151,8 @@ dependencies {
     implementation(libs.mlkit.speech)
     // Offline speech recognition on every phone, where Google's isn't there (issue #112).
     implementation(libs.vosk.android)
+    // Offline Bangla speech recognition (issue #42). From JitPack, checksum in gradle/verification-metadata.xml.
+    implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

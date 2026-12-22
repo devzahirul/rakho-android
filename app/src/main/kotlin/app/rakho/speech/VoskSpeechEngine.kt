@@ -1,19 +1,14 @@
 package app.rakho.speech
 
 import android.content.Context
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import app.rakho.domain.layout.TimedWord
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
-import java.nio.ByteOrder
 import java.util.Locale
 
 /**
@@ -22,14 +17,14 @@ import java.util.Locale
  */
 class VoskSpeechEngine(context: Context) : SpeechEngine {
     val models: List<VoskModel> = VoskCatalog.parse(context.assets.open("vosk-models.json").bufferedReader().use { it.readText() })
-    val store = VoskModelStore(File(context.filesDir, "speech-models"))
+    val store = SpeechModelStore(File(context.filesDir, "speech-models"))
 
     override suspend fun availability(locale: Locale): SpeechAvailability {
         val model = VoskCatalog.forLocale(models, locale) ?: return SpeechAvailability.UNAVAILABLE
         return if (store.isInstalled(model)) SpeechAvailability.AVAILABLE else SpeechAvailability.DOWNLOADABLE
     }
 
-    override suspend fun download(locale: Locale, onProgress: (Long, Long?) -> Unit) = withContext(Dispatchers.IO) {
+    override suspend fun download(locale: Locale, onProgress: (Long, Long?) -> Unit) = runInterruptible(Dispatchers.IO) {
         val model = VoskCatalog.forLocale(models, locale) ?: error("no speech model for $locale")
         store.install(model, onProgress)
     }
@@ -40,7 +35,7 @@ class VoskSpeechEngine(context: Context) : SpeechEngine {
         Model(store.dir(model).path).use { m ->
             Recognizer(m, Pcm16k.RATE.toFloat()).use { r ->
                 r.setWords(true)
-                decode(audio) { pcm ->
+                SpeechAudio.decode(audio) { pcm ->
                     if (pcm.isNotEmpty() && r.acceptWaveForm(pcm, pcm.size)) {
                         words += parse(r.result)
                         onHeard(words.joinToString(" ") { it.text }.takeLast(200))
@@ -50,55 +45,6 @@ class VoskSpeechEngine(context: Context) : SpeechEngine {
             }
         }
         words
-    }
-
-    /** Decodes the audio track of [file] to 16 kHz mono, a buffer at a time. */
-    private suspend fun decode(file: File, onPcm: (ShortArray) -> Unit) {
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(file.path)
-            val track = (0 until extractor.trackCount).firstOrNull { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ?: error("no audio track")
-            extractor.selectTrack(track)
-            val format = extractor.getTrackFormat(track)
-            val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            try {
-                codec.configure(format, null, null, 0)
-                codec.start()
-                var stream: Pcm16kStream? = null
-                val info = MediaCodec.BufferInfo()
-                var inputDone = false
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    if (!inputDone) {
-                        val i = codec.dequeueInputBuffer(10_000)
-                        if (i >= 0) {
-                            val n = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
-                            if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
-                            else { codec.queueInputBuffer(i, 0, n, extractor.sampleTime, 0); extractor.advance() }
-                        }
-                    }
-                    val o = codec.dequeueOutputBuffer(info, 10_000)
-                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) stream = null
-                    if (o >= 0) {
-                        if (stream == null) {
-                            val out = codec.outputFormat
-                            stream = Pcm16kStream(out.getInteger(MediaFormat.KEY_SAMPLE_RATE), out.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
-                        }
-                        val buffer = codec.getOutputBuffer(o)!!.order(ByteOrder.nativeOrder()).asShortBuffer()
-                        val pcm = ShortArray(info.size / 2).also { buffer.get(it) }
-                        codec.releaseOutputBuffer(o, false)
-                        onPcm(stream.push(pcm))
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                    }
-                }
-            } finally {
-                try { codec.stop() } catch (_: IllegalStateException) { }
-                codec.release()
-            }
-        } finally {
-            extractor.release()
-        }
     }
 
     companion object {

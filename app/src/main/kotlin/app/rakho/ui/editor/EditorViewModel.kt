@@ -372,6 +372,10 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 android.util.Log.w(TAG, "auto captions failed: ${e.javaClass.simpleName}")
                 _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR) }
+            } catch (e: LinkageError) {
+                // The recogniser's native library doesn't load on this phone: say so, don't crash.
+                android.util.Log.w(TAG, "auto captions failed: ${e.javaClass.simpleName}")
+                _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR) }
             } finally {
                 _state.update { it.copy(autoCaptioning = null) }
             }

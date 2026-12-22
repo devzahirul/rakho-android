@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pins what comes from JitPack to exact files: a rebuilt or replaced artifact fails the build.
+     After updating sherpa-onnx, put the new files' SHA-256 here.
+     Everything else comes from Google and Maven Central, whose releases can't be replaced. -->
+<verification-metadata xmlns="https://schema.gradle.org/dependency-verification">
+   <configuration>
+      <verify-metadata>true</verify-metadata>
+      <verify-signatures>false</verify-signatures>
+      <trusted-artifacts>
+         <trust group="^(?!com[.]github[.]k2-fsa).*$" regex="true"/>
+      </trusted-artifacts>
+   </configuration>
+   <components>
+      <component group="com.github.k2-fsa.sherpa-onnx" name="sherpa-onnx" version="v2.0.4">
+         <artifact name="sherpa-onnx-v2.0.4.aar">
+            <sha256 value="1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc" origin="Downloaded 2026-12-22"/>
+         </artifact>
+         <artifact name="sherpa-onnx-v2.0.4.pom">
+            <sha256 value="a0a65ec4e14cf61d330bcc254a9823497ee7049723a6425b8a63eb0495c8e039" origin="Downloaded 2026-12-22"/>
+         </artifact>
+      </component>
+   </components>
+</verification-metadata>

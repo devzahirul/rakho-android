@@ -78,5 +78,8 @@ if runs VoskSpeechDeviceTest; then
     echo "### Offline speech recognition (Vosk)"; cat evidence/vosk-result.txt 2>/dev/null || echo "no result"
   } >> "$GITHUB_STEP_SUMMARY"
 fi
+if runs BanglaSpeechDeviceTest; then
+  { echo "### Offline Bangla speech recognition"; cat evidence/bangla-result.txt 2>/dev/null || echo "no result"; } >> "$GITHUB_STEP_SUMMARY"
+fi
 if runs ExportEndToEndTest; then cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"; fi
 exit $status
