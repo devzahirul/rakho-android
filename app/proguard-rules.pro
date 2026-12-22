@@ -14,3 +14,6 @@
 # ML Kit creates these by reflection when it starts. Its own rule keeps the classes but not their
 # constructors, so translation could not start in shrunk builds (issue #44).
 -keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+
+# Failures are shown and reported by their exception's name (issue #46).
+-keepnames class * extends java.lang.Throwable

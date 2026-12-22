@@ -1,5 +1,11 @@
 package app.rakho
 
+import java.io.IOException
+import app.rakho.speech.SpeechEngine
+import app.rakho.speech.CompositeSpeechEngine
+import app.rakho.media.RenderGraph
+import app.rakho.domain.layout.TimedWord
+import android.net.Uri
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,8 +56,17 @@ class VoskSpeechDeviceTest {
             val words = withTimeout(5 * 60_000L) { engine.transcribe(speech, Locale.US) {} }
             val seconds = (System.nanoTime() - started) / 1e9
             val text = words.joinToString(" ") { it.text }
-            val drafts = AutoCaptions(engine) { _, out -> speech.copyTo(out, overwrite = true) }
-                .run(Timeline(clips = listOf(Clip(ClipId("s"), SourceId("s"), 0, 102))), hasSound = true, Locale.US, context.cacheDir)
+            // As in the app: the first engine says it can but fails (issue #46), and the sound is
+            // extracted from the clip by the app's own renderer.
+            val broken = object : SpeechEngine {
+                override suspend fun availability(locale: Locale) = SpeechAvailability.AVAILABLE
+                override suspend fun download(locale: Locale, onProgress: (Long, Long?) -> Unit) = Unit
+                override suspend fun transcribe(audio: File, locale: Locale, onHeard: (String) -> Unit): List<TimedWord> = throw IOException("no service")
+            }
+            val drafts = AutoCaptions(CompositeSpeechEngine(broken, engine)) { t, out ->
+                val render = RenderGraph({ Uri.fromFile(speech) }, { 102 * 1_000_000L / 30 })
+                context.graph.renderer.renderAudio(render.audio(t), FixtureProject.profile(dir), out)
+            }.run(Timeline(clips = listOf(Clip(ClipId("s"), SourceId("s"), 0, 102))), hasSound = true, Locale.US, context.cacheDir)
             File(File(context.filesDir, "e2e").apply { mkdirs() }, "vosk-result.txt").writeText(
                 "API ${android.os.Build.VERSION.SDK_INT}: model ${model.name} (${downloaded / 1_000_000} MB), recognised in %.1f s: \"%s\"\n".format(seconds, text) +
                     drafts.joinToString("\n") { "  ${it.range} ${it.text.replace("\n", " / ")}" } + "\n",

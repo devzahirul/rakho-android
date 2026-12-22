@@ -1,5 +1,17 @@
 package app.rakho
 
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.milliseconds
+import java.net.UnknownHostException
+import java.io.IOException
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import app.rakho.speech.failWhenSilentFor
+import app.rakho.speech.SpeechStalledException
+import app.rakho.speech.CompositeSpeechEngine
 import app.rakho.domain.layout.TimedWord
 import app.rakho.domain.model.Clip
 import app.rakho.domain.model.ClipId
@@ -86,5 +98,87 @@ class AutoCaptionsTest {
         assertThat(AutoCaptions.CANDIDATES.size).isAtLeast(40)
         assertThat(AutoCaptions.CANDIDATES.map { it.language }).containsAtLeast("en", "bn", "hi", "es", "ar", "zh")
         assertThat(AutoCaptions.CANDIDATES.distinct()).hasSize(AutoCaptions.CANDIDATES.size)
+    }
+
+    /** Says it can do every language, then does what [download] and [listen] do. */
+    private class Scripted(var status: SpeechAvailability, val download: () -> Unit = {}, val listen: ((String) -> Unit) -> List<TimedWord>) : SpeechEngine {
+        var listened = 0
+        override suspend fun availability(locale: Locale) = status
+        override suspend fun download(locale: Locale, onProgress: (Long, Long?) -> Unit) { download(); status = SpeechAvailability.AVAILABLE }
+        override suspend fun transcribe(audio: File, locale: Locale, onHeard: (String) -> Unit): List<TimedWord> { listened++; return listen(onHeard) }
+    }
+
+    private fun captions(first: SpeechEngine, second: SpeechEngine) =
+        runBlocking { AutoCaptions(CompositeSpeechEngine(first, second), render).run(timeline, true, Locale.US, tmp.root).map { it.text } }
+
+    @Test
+    fun `when the first engine can't download, fails, won't load or gives no times, the offline one takes over`() {
+        val broken = listOf(
+            Scripted(SpeechAvailability.DOWNLOADABLE, download = { throw IOException("x") }) { error("not reached") },
+            Scripted(SpeechAvailability.AVAILABLE) { throw IOException("x") },
+            Scripted(SpeechAvailability.AVAILABLE) { throw UnsatisfiedLinkError("x") },
+            Scripted(SpeechAvailability.AVAILABLE) { heard -> heard("Good morning"); emptyList() },
+        )
+        for (first in broken) {
+            rendered.clear()
+            val second = Scripted(SpeechAvailability.DOWNLOADABLE) { speech }
+            assertThat(captions(first, second)).containsExactly("Good morning.", "Welcome!").inOrder()
+            assertThat(second.listened).isEqualTo(1)
+            // The sound is extracted once, whichever engine listens.
+            assertThat(rendered).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `an engine that failed isn't asked again for that language, others still are`(): Unit = runBlocking {
+        val first = Scripted(SpeechAvailability.AVAILABLE) { throw IOException("x") }
+        val both = CompositeSpeechEngine(first, Scripted(SpeechAvailability.DOWNLOADABLE) { speech })
+        repeat(2) { AutoCaptions(both, render).run(timeline, true, Locale.US, tmp.root) }
+        assertThat(first.listened).isEqualTo(1)
+        assertThat(both.availability(Locale.FRANCE)).isEqualTo(SpeechAvailability.AVAILABLE)
+    }
+
+    @Test
+    fun `the third engine is reached through nested ones`(): Unit = runBlocking {
+        val fails = { Scripted(SpeechAvailability.AVAILABLE) { throw IOException("x") } }
+        val all = CompositeSpeechEngine(fails(), CompositeSpeechEngine(fails(), Scripted(SpeechAvailability.AVAILABLE) { speech }))
+        assertThat(AutoCaptions(all, render).run(timeline, true, Locale.US, tmp.root)).hasSize(2)
+    }
+
+    @Test
+    fun `when all fail, the reason names each step and never repeats a message`() {
+        val first = Scripted(SpeechAvailability.AVAILABLE) { throw IllegalStateException("secret", IOException("/sdcard/me.mp4")) }
+        val second = Scripted(SpeechAvailability.DOWNLOADABLE, download = { throw UnknownHostException("host") }) { speech }
+        val e = assertThrows(AutoCaptions.Failure.Stopped::class.java) { captions(first, second) }
+        assertThat(e.step).isEqualTo(AutoCaptions.Step.DOWNLOAD)
+        assertThat(e.detail).isEqualTo("LISTEN IllegalStateException < IOException; DOWNLOAD UnknownHostException")
+        assertThat(File(tmp.root, "speech.m4a").exists()).isFalse()
+    }
+
+    @Test
+    fun `sound that can't be extracted isn't blamed on the engine`() {
+        val second = Scripted(SpeechAvailability.AVAILABLE) { speech }
+        val both = CompositeSpeechEngine(Scripted(SpeechAvailability.AVAILABLE) { speech }, second)
+        val e = assertThrows(AutoCaptions.Failure.Stopped::class.java) {
+            runBlocking { AutoCaptions(both) { _, _ -> throw IOException("x") }.run(timeline, true, Locale.US, tmp.root) }
+        }
+        assertThat(e.step).isEqualTo(AutoCaptions.Step.SOUND)
+        assertThat(second.listened).isEqualTo(0)
+    }
+
+    @Test
+    fun `cancelling and silence don't start another engine`() {
+        val second = Scripted(SpeechAvailability.AVAILABLE) { speech }
+        assertThrows(CancellationException::class.java) { captions(Scripted(SpeechAvailability.AVAILABLE) { throw CancellationException() }, second) }
+        assertThrows(AutoCaptions.Failure.NoSpeech::class.java) { captions(Scripted(SpeechAvailability.AVAILABLE) { emptyList() }, second) }
+        assertThat(second.listened).isEqualTo(0)
+    }
+
+    @Test
+    fun `a service that stops answering is a failure, not a cancellation`() {
+        assertThrows(SpeechStalledException::class.java) {
+            runBlocking { flow { emit(1); delay(60_000) }.failWhenSilentFor(50.milliseconds).collect {} }
+        }
+        assertThat(runBlocking { flowOf(1, 2).failWhenSilentFor(5.seconds).toList() }).containsExactly(1, 2).inOrder()
     }
 }

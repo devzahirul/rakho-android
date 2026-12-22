@@ -88,4 +88,18 @@ class AutoCaptionSheetTest {
         show(two, failure = AutoCaptionFailure.NO_SPEECH)
         compose.onNodeWithText("No speech was found. Clips may be muted or have no sound.").assertExists()
     }
+
+    @Test
+    fun `a failed download says to check the internet, with the reason`() {
+        compose.setContent {
+            RakhoTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AutoCaptionSheet(two, false, null, AutoCaptionFailure.DOWNLOAD, { _, _ -> }, {}, failureDetail = "DOWNLOAD UnknownHostException")
+                }
+            }
+        }
+        compose.onNodeWithText("Check your internet connection", substring = true).assertExists()
+        compose.onNodeWithText("Technical reason: DOWNLOAD UnknownHostException").assertExists()
+        compose.onNodeWithText("Make captions").performScrollTo().assertExists()
+    }
 }

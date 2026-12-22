@@ -28,13 +28,14 @@ import app.rakho.ui.theme.Rakho
 import java.util.Locale
 
 /** Why the last automatic captioning stopped. */
-enum class AutoCaptionFailure { UNAVAILABLE, NO_SPEECH, ERROR }
+enum class AutoCaptionFailure { UNAVAILABLE, NO_SPEECH, DOWNLOAD, ERROR }
 
 /**
  * Captions from the speech in the video (issue #107): the spoken language, chosen from those
  * this phone can recognise, then progress while it listens. Stateless: the editor owns the run.
  *
  * @param languages what this phone can recognise, or null while that is being checked.
+ * @param failureDetail exception names and codes, for a tester's screenshot.
  */
 @Composable
 internal fun AutoCaptionSheet(
@@ -44,6 +45,7 @@ internal fun AutoCaptionSheet(
     failure: AutoCaptionFailure?,
     onStart: (Locale, replace: Boolean) -> Unit,
     onCancel: () -> Unit,
+    failureDetail: String? = null,
 ) {
     Text(stringResource(R.string.auto_title), style = MaterialTheme.typography.titleLarge)
     if (running != null) {
@@ -67,8 +69,12 @@ internal fun AutoCaptionSheet(
         Text(stringResource(when (it) {
             AutoCaptionFailure.UNAVAILABLE -> R.string.auto_failed_unavailable
             AutoCaptionFailure.NO_SPEECH -> R.string.auto_failed_no_speech
+            AutoCaptionFailure.DOWNLOAD -> R.string.auto_failed_download
             AutoCaptionFailure.ERROR -> R.string.auto_failed_error
         }), color = Rakho.Warning)
+        if (failureDetail != null) {
+            Text(stringResource(R.string.auto_failed_detail, failureDetail), color = Rakho.Muted, style = MaterialTheme.typography.bodySmall)
+        }
     }
     Text(stringResource(R.string.auto_note), style = MaterialTheme.typography.bodyMedium, color = Rakho.Muted)
     if (languages == null) {
