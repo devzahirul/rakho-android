@@ -86,6 +86,7 @@ if runs SmallerFileExportTest; then
 fi
 if runs MlKitSpeechDeviceTest; then pull speech-result.txt || true; fi
 if runs VoskSpeechDeviceTest; then pull vosk-result.txt || true; fi
+if runs BanglaSpeechDeviceTest; then pull bangla-result.txt || true; fi
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true
 ls -la "$out"

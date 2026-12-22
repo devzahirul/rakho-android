@@ -3,6 +3,7 @@ package app.rakho
 import android.content.Context
 import app.rakho.speech.CompositeSpeechEngine
 import app.rakho.speech.MlKitSpeechEngine
+import app.rakho.speech.SherpaSpeechEngine
 import app.rakho.speech.VoskSpeechEngine
 import app.rakho.speech.SpeechEngine
 import app.rakho.translate.MlKitTranslationEngine
@@ -59,7 +60,9 @@ class AppGraph(
     /** On-device speech recognition for automatic captions (issue #107); created on first use. */
     /** Google's engine where the phone has it, otherwise offline Vosk (issue #112). */
     val voskSpeech: VoskSpeechEngine by lazy { VoskSpeechEngine(appContext) }
-    val speech: SpeechEngine by lazy { CompositeSpeechEngine(MlKitSpeechEngine(), voskSpeech) }
+    /** Bangla, which Vosk's own engine has no model for (issue #42). */
+    val sherpaSpeech: SherpaSpeechEngine by lazy { SherpaSpeechEngine(appContext, voskSpeech.store) }
+    val speech: SpeechEngine by lazy { CompositeSpeechEngine(MlKitSpeechEngine(), CompositeSpeechEngine(voskSpeech, sherpaSpeech)) }
     val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher, capabilities)
     val preferences = Preferences(app)
 

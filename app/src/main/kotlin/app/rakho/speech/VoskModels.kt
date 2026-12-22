@@ -4,11 +4,15 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /** One downloadable Vosk model for a spoken language (issue #112). */
 data class VoskModel(val locale: Locale, val name: String, val url: String, val approxMb: Int)
+
+/** One file of a model published as separate files. */
+data class ModelFile(val name: String, val url: String, val bytes: Long, val sha256: String)
 
 /** The Vosk models Rakho offers, from assets/vosk-models.json (also checked in CI). */
 object VoskCatalog {
@@ -33,10 +37,14 @@ object VoskCatalog {
  * failed download never leaves a half model that would crash the recogniser. Archive entries
  * that would escape the model folder are refused (zip slip), and unpacking stops at [maxBytes].
  */
-class VoskModelStore(private val root: File, private val maxBytes: Long = 600L * 1024 * 1024) {
-    fun dir(model: VoskModel) = File(root, model.name)
+class SpeechModelStore(private val root: File, private val maxBytes: Long = 600L * 1024 * 1024) {
+    fun dir(model: VoskModel) = dir(model.name)
 
-    fun isInstalled(model: VoskModel): Boolean = File(dir(model), READY).isFile
+    fun dir(name: String) = File(root, name)
+
+    fun isInstalled(model: VoskModel): Boolean = isInstalled(model.name)
+
+    fun isInstalled(name: String): Boolean = File(File(root, name), READY).isFile
 
     fun installed(): List<String> = root.listFiles().orEmpty().filter { File(it, READY).isFile }.map { it.name }.sorted()
 
@@ -49,33 +57,72 @@ class VoskModelStore(private val root: File, private val maxBytes: Long = 600L *
         val zip = File(root, "${model.name}.zip.part")
         val staging = File(root, "${model.name}.staging")
         try {
-            val connection = URL(model.url).openConnection().apply { connectTimeout = 20_000; readTimeout = 30_000 }
-            val total = connection.contentLengthLong.takeIf { it > 0 }
-            connection.getInputStream().use { input ->
-                zip.outputStream().use { out ->
-                    val buffer = ByteArray(1 shl 16)
-                    var done = 0L
-                    while (true) {
-                        if (Thread.currentThread().isInterrupted) throw IOException("cancelled")
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        out.write(buffer, 0, n)
-                        done += n
-                        onProgress(done, total)
-                    }
-                    if (total != null && done != total) throw IOException("download ended at $done of $total bytes")
-                }
-            }
+            fetch(model.url, zip, onProgress)
             staging.deleteRecursively()
             unzip(zip, staging, model.name)
-            val target = dir(model)
-            target.deleteRecursively()
-            if (!staging.renameTo(target)) throw IOException("could not install ${model.name}")
-            File(target, READY).writeText(model.url)
+            commit(staging, model.name, model.url)
         } finally {
             zip.delete()
             staging.deleteRecursively()
         }
+    }
+
+    /**
+     * Fetches a model published as separate files. Each must match its size and SHA-256, so a
+     * changed or damaged file is refused. [onProgress] counts over all files together.
+     */
+    fun install(name: String, files: List<ModelFile>, onProgress: (Long, Long?) -> Unit = { _, _ -> }) {
+        if (isInstalled(name)) return
+        val staging = File(root, "$name.staging")
+        val total = files.sumOf { it.bytes }
+        try {
+            staging.deleteRecursively()
+            if (!staging.mkdirs()) throw IOException("could not create $name")
+            var before = 0L
+            for (file in files) {
+                val out = File(staging, file.name)
+                val digest = fetch(file.url, out) { done, _ -> onProgress(before + done, total) }
+                if (out.length() != file.bytes || digest != file.sha256) throw IOException("${file.name} is not the expected file")
+                before += file.bytes
+            }
+            commit(staging, name, files.first().url)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private fun commit(staging: File, name: String, source: String) {
+        val target = File(root, name)
+        target.deleteRecursively()
+        if (!staging.renameTo(target)) throw IOException("could not install $name")
+        File(target, READY).writeText(source)
+    }
+
+    /**
+     * Downloads [url] into [into] and returns its SHA-256. Interrupting the thread stops it:
+     * call from runInterruptible, so cancelling the coroutine really ends the download.
+     */
+    private fun fetch(url: String, into: File, onProgress: (Long, Long?) -> Unit): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val connection = URL(url).openConnection().apply { connectTimeout = 20_000; readTimeout = 30_000 }
+        val total = connection.contentLengthLong.takeIf { it > 0 }
+        connection.getInputStream().use { input ->
+            into.outputStream().use { out ->
+                val buffer = ByteArray(1 shl 16)
+                var done = 0L
+                while (true) {
+                    if (Thread.interrupted()) throw InterruptedException("cancelled")
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    digest.update(buffer, 0, n)
+                    done += n
+                    onProgress(done, total)
+                }
+                if (total != null && done != total) throw IOException("download ended at $done of $total bytes")
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Unpacks [zip] into [into], dropping the archive's top folder named [top] if it has one. */

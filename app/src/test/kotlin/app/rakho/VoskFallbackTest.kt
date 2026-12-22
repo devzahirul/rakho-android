@@ -8,7 +8,7 @@ import app.rakho.speech.SpeechAvailability
 import app.rakho.speech.SpeechEngine
 import app.rakho.speech.VoskCatalog
 import app.rakho.speech.VoskModel
-import app.rakho.speech.VoskModelStore
+import app.rakho.speech.SpeechModelStore
 import app.rakho.speech.VoskSpeechEngine
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.runBlocking
@@ -53,7 +53,7 @@ class VoskFallbackTest {
     @Test
     fun `a model installs from its archive, with progress, and only then counts as installed`() {
         val archive = zip("vosk-model-test/am/final.mdl" to "acoustic", "vosk-model-test/conf/model.conf" to "conf")
-        val store = VoskModelStore(tmp.newFolder("models"))
+        val store = SpeechModelStore(tmp.newFolder("models"))
         val m = model(archive)
         assertThat(store.isInstalled(m)).isFalse()
         var last = 0L
@@ -69,7 +69,7 @@ class VoskFallbackTest {
     @Test
     fun `an archive that would write outside its folder, is empty, or too big is refused and leaves nothing`() {
         val root = tmp.newFolder("models")
-        val store = VoskModelStore(root, maxBytes = 100)
+        val store = SpeechModelStore(root, maxBytes = 100)
         assertThrows(IOException::class.java) { store.install(model(zip("vosk-model-test/../../evil" to "x"))) }
         assertThrows(IOException::class.java) { store.install(model(zip("vosk-model-test/" to ""))) }
         assertThrows(IOException::class.java) { store.install(model(zip("vosk-model-test/big" to "x".repeat(200)))) }

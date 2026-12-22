@@ -1,0 +1,32 @@
+{
+  "comment": "Streaming Zipformer models run with sherpa-onnx, for languages Vosk's own engine has no model for. Bangla: Alpha Cephei's official model (huggingface.co/alphacep/vosk-model-small-streaming-bn), Apache-2.0, at a fixed revision. Checked by tools/ci/check_vosk_models.py. Issue #42.",
+  "models": [
+    {
+      "locale": "bn",
+      "name": "vosk-model-small-streaming-bn",
+      "base": "https://huggingface.co/alphacep/vosk-model-small-streaming-bn/resolve/501097ae5257e5859d7956b50e4ba53a3f2be106/",
+      "files": [
+        {
+          "path": "am-onnx/encoder.onnx",
+          "bytes": 90994145,
+          "sha256": "779f2412d6fa56f76be9fe71349cdf3edd10434ae9b1fc5e49834fb904320516"
+        },
+        {
+          "path": "am-onnx/decoder.onnx",
+          "bytes": 2093080,
+          "sha256": "fc03e8ca154593b95748198a56de115d4e6048d97c41692f93dfefb05f3693b4"
+        },
+        {
+          "path": "am-onnx/joiner.onnx",
+          "bytes": 1026462,
+          "sha256": "1df7319f4f9c36d7130cacaf629e1d52e904070e7a14bca9d4f209edeb162da6"
+        },
+        {
+          "path": "lang/tokens.txt",
+          "bytes": 6252,
+          "sha256": "6f3a4d64d7da07e7dd7f3fd679e07607be3ec149d1b807726dbb8bbcc80a9fe1"
+        }
+      ]
+    }
+  ]
+}

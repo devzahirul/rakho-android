@@ -27,6 +27,7 @@ roborazzi = "1.82.0"
 mlkit-translate = "17.0.3"
 mlkit-speech = "1.0.0-beta1"
 vosk = "0.3.75"
+sherpa-onnx = "v2.0.4"
 kover = "0.9.9"
 androidx-test-core = "1.7.0"
 androidx-test-runner = "1.7.0"
@@ -72,6 +73,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 truth = { module = "com.google.truth:truth", version.ref = "truth" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
+sherpa-onnx = { module = "com.github.k2-fsa.sherpa-onnx:sherpa-onnx", version.ref = "sherpa-onnx" }
 vosk-android = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
 mlkit-speech = { module = "com.google.mlkit:genai-speech-recognition", version.ref = "mlkit-speech" }
 mlkit-translate = { module = "com.google.mlkit:translate", version.ref = "mlkit-translate" }

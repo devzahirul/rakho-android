@@ -16,6 +16,16 @@ class CheckVoskModelsTest(unittest.TestCase):
             self.assertTrue(url.endswith(".zip"))
             self.assertGreater(mb, 0)
 
+    def test_separate_files_are_pinned_to_a_revision_with_size_and_checksum(self):
+        catalog = json.loads(C.SHERPA.read_text("utf-8"))
+        self.assertIn("bn", {locale for locale, _, _ in C.files(catalog)})
+        for _, url, size in C.files(catalog):
+            self.assertRegex(url, r"^https://huggingface\.co/alphacep/[^/]+/resolve/[0-9a-f]{40}/")
+            self.assertGreater(size, 0)
+        for model in catalog["models"]:
+            for f in model["files"]:
+                self.assertRegex(f["sha256"], r"^[0-9a-f]{64}$")
+
 
 if __name__ == "__main__":
     unittest.main()

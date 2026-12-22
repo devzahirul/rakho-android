@@ -30,6 +30,7 @@ PARTS: dict[str, list[str]] = {
         "MlKitTranslationDeviceTest",
         "MlKitSpeechDeviceTest",
         "VoskSpeechDeviceTest",
+        "BanglaSpeechDeviceTest",
         "AudioEdgeExportTest",
         "CaptionExportTest",
     ],
