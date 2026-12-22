@@ -33,7 +33,8 @@ interface TranslationEngine {
  * server to translate; only model downloads use the network.
  */
 class MlKitTranslationEngine : TranslationEngine {
-    private val models = RemoteModelManager.getInstance()
+    /** On first use, so that an ML Kit that can't start fails a translation, not the whole screen. */
+    private val models by lazy { RemoteModelManager.getInstance() }
 
     override val languages: List<String> = TranslateLanguage.getAllLanguages().sorted()
 

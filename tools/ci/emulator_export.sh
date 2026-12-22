@@ -13,6 +13,8 @@ remote=/data/local/tmp/rakho-fixture
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
 classes=${E2E_CLASSES:-$(python3 tools/ci/device_tests.py classes ${E2E_PART:+"$E2E_PART"})}
+# E2E_VARIANT=Shrunk tests the build shrunk by the release rules instead of the debug build.
+variant=${E2E_VARIANT:-Debug}
 runs() { [[ ",$classes," == *",app.rakho.$1,"* ]]; }
 
 mkdir -p "$out"
@@ -25,7 +27,8 @@ for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4 "$f
 done
 
 adb logcat -c || true
-if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
+if ! ./gradlew --console=plain :app:connected"$variant"AndroidTest \
+  -Prakho.testBuildType="${variant,,}" \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$classes" \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then

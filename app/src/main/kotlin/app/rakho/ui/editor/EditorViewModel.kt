@@ -80,6 +80,8 @@ data class EditorState(
     val translating: app.rakho.translate.CaptionTranslation.Progress? = null,
     /** The language whose model couldn't be downloaded in the last translation. */
     val translateFailed: String? = null,
+    /** The last translation stopped for another reason than a download. */
+    val translateError: Boolean = false,
     /** Captions the last translation left in their original text. */
     val untranslated: Int = 0,
     /** Automatic captioning in progress (issue #107). */
@@ -398,7 +400,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
      */
     fun translateCaptions(from: String, targets: List<String>, wifiOnly: Boolean, replaceEdited: Boolean) {
         if (translationJob?.isActive == true || targets.isEmpty()) return
-        _state.update { it.copy(translateFailed = null, untranslated = 0) }
+        _state.update { it.copy(translateFailed = null, translateError = false, untranslated = 0) }
         translationJob = viewModelScope.launch {
             try {
                 val captions = history.current.captions
@@ -411,11 +413,25 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 }
                 _state.update { it.copy(translating = null, untranslated = result.untranslated, done = if (changed) EditDone.TRANSLATED else it.done) }
             } catch (e: app.rakho.translate.CaptionTranslation.Failed) {
-                _state.update { it.copy(translating = null, translateFailed = e.language) }
+                // Class names only: no caption text.
+                android.util.Log.w(TAG, "translation model download failed: ${e.cause?.javaClass?.simpleName}")
+                _state.update { it.copy(translateFailed = e.language) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                translationError(e)
+            } catch (e: LinkageError) {
+                translationError(e)
             } finally {
                 _state.update { it.copy(translating = null) }
             }
         }
+    }
+
+    /** The engine itself failed (issue #44): say so instead of crashing. */
+    private fun translationError(e: Throwable) {
+        android.util.Log.w(TAG, "translation failed: ${e.javaClass.simpleName}")
+        _state.update { it.copy(translateError = true) }
     }
 
     fun cancelTranslation() {

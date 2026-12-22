@@ -10,3 +10,7 @@
 
 # sherpa-onnx reads its configuration fields and builds its results from C++ (issue #42).
 -keep class com.k2fsa.sherpa.onnx.** { *; }
+
+# ML Kit creates these by reflection when it starts. Its own rule keeps the classes but not their
+# constructors, so translation could not start in shrunk builds (issue #44).
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }

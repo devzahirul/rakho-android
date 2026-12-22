@@ -89,6 +89,7 @@
     <string name="translate_downloading">Downloading %1$s (%2$d of %3$d)…</string>
     <string name="translate_translating">Translating into %1$s: %2$d of %3$d</string>
     <string name="translate_failed">%1$s couldn\'t be downloaded. Connect to Wi-Fi, or turn off Wi-Fi only.</string>
+    <string name="translate_error">Captions couldn\'t be translated this time. Try again.</string>
     <string name="done_translated">Captions translated</string>
     <string name="settings_language_packs">Language packs</string>
     <string name="settings_language_packs_none">No language packs downloaded.</string>

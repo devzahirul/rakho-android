@@ -43,6 +43,7 @@ import java.util.Locale
  *
  * @param downloaded models on the phone, or null while that is being checked.
  * @param failed the language whose model couldn't be downloaded in the last run.
+ * @param error the last run stopped for another reason.
  */
 @Composable
 internal fun TranslateSheet(
@@ -53,6 +54,7 @@ internal fun TranslateSheet(
     hasHandEdits: Boolean,
     running: Progress?,
     failed: String?,
+    error: Boolean,
     untranslated: Int,
     onTranslate: (from: String, targets: List<String>, wifiOnly: Boolean, replaceEdited: Boolean) -> Unit,
     onCancel: () -> Unit,
@@ -77,6 +79,7 @@ internal fun TranslateSheet(
     var query by rememberSaveable { mutableStateOf("") }
 
     failed?.let { Text(stringResource(R.string.translate_failed, languageName(it)), color = Rakho.Warning) }
+    if (error) Text(stringResource(R.string.translate_error), color = Rakho.Warning)
     if (untranslated > 0) Text(pluralStringResource(R.plurals.translate_untranslated, untranslated, untranslated), color = Rakho.Warning)
     Text(stringResource(R.string.translate_offline_note), style = MaterialTheme.typography.bodyMedium, color = Rakho.Muted)
 

@@ -14,7 +14,7 @@ import json
 import os
 import sys
 
-EMULATOR_JOBS = {"e2e", "android17"}
+EMULATOR_JOBS = {"e2e", "android17", "shrunk"}
 
 
 def problems(needs: dict) -> list[str]:

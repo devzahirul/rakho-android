@@ -31,10 +31,27 @@ NEEDED_FIELDS = {
     "Lcom/k2fsa/sherpa/onnx/OnlineRecognizerResult;->timestamps",
 }
 
+# Classes a library creates by reflection, which must keep a constructor (issue #44).
+NEEDED_CONSTRUCTORS = {
+    "Lcom/google/mlkit/common/internal/CommonComponentRegistrar;",
+    "Lcom/google/mlkit/nl/translate/NaturalLanguageTranslateRegistrar;",
+}
+
+
+def dex_constructors(data: bytes) -> set[str]:
+    """Every class whose constructor a dex file declares or calls."""
+    return {owner for owner, name in dex_members(data, 0x58) if name == "<init>"}
+
 
 def dex_fields(data: bytes) -> set[str]:
-    """Every "class->field" a dex file refers to (dex format: header, string, type, field ids)."""
-    (n_str, o_str, n_type, o_type, _, _, n_field, o_field) = struct.unpack_from("<8I", data, 0x38)
+    """Every "class->field" a dex file refers to."""
+    return {f"{owner}->{name}" for owner, name in dex_members(data, 0x50)}
+
+
+def dex_members(data: bytes, table: int) -> set[tuple[str, str]]:
+    """(class, name) of every entry in the field (0x50) or method (0x58) table the header points to."""
+    (n_str, o_str, n_type, o_type) = struct.unpack_from("<4I", data, 0x38)
+    (count, start) = struct.unpack_from("<2I", data, table)
 
     def string(i: int) -> str:
         at = struct.unpack_from("<I", data, o_str + 4 * i)[0]
@@ -45,9 +62,9 @@ def dex_fields(data: bytes) -> set[str]:
 
     types = struct.unpack_from(f"<{n_type}I", data, o_type)
     found = set()
-    for i in range(n_field):
-        owner, _, name = struct.unpack_from("<HHI", data, o_field + 8 * i)
-        found.add(f"{string(types[owner])}->{string(name)}")
+    for i in range(count):
+        owner, _, name = struct.unpack_from("<HHI", data, start + 8 * i)
+        found.add((string(types[owner]), string(name)))
     return found
 
 
@@ -65,15 +82,18 @@ def main(apk: str) -> int:
     with zipfile.ZipFile(apk) as z:
         dexes = [n for n in z.namelist() if n.endswith(".dex")]
         fields: set[str] = set()
+        constructors: set[str] = set()
         if not dexes:
             problems.append("no classes.dex found")
         for name in dexes:
             data = z.read(name)
             fields |= dex_fields(data)
+            constructors |= dex_constructors(data)
             for needle in FORBIDDEN:
                 if needle in data:
                     problems.append(f"{name} contains {needle.decode()}")
         problems += [f"the shrinker removed or renamed {f}" for f in sorted(NEEDED_FIELDS - fields)]
+        problems += [f"the shrinker removed the constructor of {c}" for c in sorted(NEEDED_CONSTRUCTORS - constructors)]
     tool = aapt2()
     if tool:
         out = subprocess.run([tool, "dump", "xmltree", "--file", "AndroidManifest.xml", apk],

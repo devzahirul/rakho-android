@@ -222,7 +222,7 @@ class ScreenshotTest(private val variant: Variant) {
     @Test
     fun translateSheet(): Unit = shot("translate") {
         Column(Modifier.padding(20.dp)) {
-            app.rakho.ui.editor.TranslateSheet(listOf("bn", "en", "es", "hi", "ja", "zh"), setOf("es"), "en", listOf("hi"), false, null, null, 0, { _, _, _, _ -> }, {})
+            app.rakho.ui.editor.TranslateSheet(listOf("bn", "en", "es", "hi", "ja", "zh"), setOf("es"), "en", listOf("hi"), false, null, null, false, 0, { _, _, _, _ -> }, {})
         }
     }
 

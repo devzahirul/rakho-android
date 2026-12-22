@@ -54,7 +54,7 @@ class NeedsEmulators(unittest.TestCase):
 
 class CiPassed(unittest.TestCase):
     def needs(self, emulators="true", **results):
-        jobs = {"changes": "success", "unit": "success", "e2e": "success", "android17": "success", "dependency-review": "success"}
+        jobs = {"changes": "success", "unit": "success", "e2e": "success", "android17": "success", "shrunk": "success", "dependency-review": "success"}
         jobs.update({k.replace("_", "-"): v for k, v in results.items()})
         return {j: {"result": r, "outputs": {"emulators": emulators} if j == "changes" else {}} for j, r in jobs.items()}
 
@@ -63,7 +63,7 @@ class CiPassed(unittest.TestCase):
         self.assertEqual(ci_passed.problems(self.needs(dependency_review="skipped")), [])
 
     def test_emulators_may_be_skipped_only_when_not_needed(self):
-        self.assertEqual(ci_passed.problems(self.needs("false", e2e="skipped", android17="skipped")), [])
+        self.assertEqual(ci_passed.problems(self.needs("false", e2e="skipped", android17="skipped", shrunk="skipped")), [])
         self.assertEqual(ci_passed.problems(self.needs("true", e2e="skipped")), ["e2e: skipped"])
 
     def test_any_failure_cancellation_or_other_skip_fails(self):
