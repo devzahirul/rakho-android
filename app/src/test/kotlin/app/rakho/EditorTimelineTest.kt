@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
@@ -143,6 +144,21 @@ class EditorTimelineTest {
         compose.onNodeWithTag("timeline_captions").performClick()
         assertThat(calls.music).isEqualTo(1)
         assertThat(calls.captions).isEqualTo(1)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun `at 200 percent text the clip length stays clear of the speaker badge`() {
+        show(three)
+        val length = compose.onNodeWithText("1 · 0:03.00", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val badge = compose.onNodeWithTag("sound_0", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertThat(length.bottom).isAtMost(badge.top)
+    }
+
+    @Test
+    fun `a two-line caption shows both lines' text on the timeline`() {
+        show(three.copy(captions = listOf(Caption(CaptionId("c"), FrameRange(0, 270), "Good morning\nDhaka"))))
+        compose.onNodeWithText("Good morning Dhaka", useUnmergedTree = true).assertExists()
     }
 
     @Test
