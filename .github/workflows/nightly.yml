@@ -26,10 +26,11 @@ jobs:
           python tools/fixture/generate.py --out fixtures/dhaka-diaries
           python tools/fixture/generate.py --out fixtures/dhaka-diaries-hevc --hevc-last-clip
       - name: Verify the reference export
-        run: python tools/fixture/verify.py fixtures/dhaka-diaries/reference.mp4 --profile 1080p-avc --json evidence/reference.json
-      - name: Rescue proof (AVC and HEVC with compatibility copy)
         run: |
           mkdir -p evidence
+          python tools/fixture/verify.py fixtures/dhaka-diaries/reference.mp4 --profile 1080p-avc --json evidence/reference.json
+      - name: Rescue proof (AVC and HEVC with compatibility copy)
+        run: |
           python tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries --work work/avc --json evidence/rescue-avc.json
           python tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries-hevc --work work/hevc --compat-copy --json evidence/rescue-hevc.json
       - name: Compare checksums with the recorded revision
@@ -59,7 +60,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Generate the 720p fixture for the emulator
-        run: python tools/fixture/generate.py --out fixtures/dhaka-diaries-720 --width 720 --height 1280 --no-reference
+        run: |
+          python tools/fixture/generate.py --out fixtures/dhaka-diaries-720 --width 720 --height 1280 --no-reference
+          bash tools/fixture/make_device_clips.sh fixtures/dhaka-diaries-720
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator
@@ -75,8 +78,12 @@ jobs:
       - name: Verify exported files
         run: |
           status=0
-          for f in evidence/api-${{ matrix.api }}/*.mp4; do
-            python tools/fixture/verify.py "$f" --profile 720p-avc --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+          # The full-timeline exports, each at its own size. The other tests' exports have other
+          # shapes and lengths; pull request CI checks those with their own verifiers.
+          dir=evidence/api-${{ matrix.api }}
+          for f in "$dir"/standard-*.mp4 "$dir"/rescued.mp4 "$dir"/portrait-*.mp4; do
+            case $f in *1080p*) profile=1080p-avc ;; *) profile=720p-avc ;; esac
+            python tools/fixture/verify.py "$f" --profile "$profile" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
             tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done
           exit $status
@@ -105,7 +112,9 @@ jobs:
         with:
           python-version: "3.13"
       - name: Generate a 360x640 fixture
-        run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+        run: |
+          python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+          bash tools/fixture/make_device_clips.sh fixtures/e2e
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Every end-to-end test on Android 17
