@@ -214,6 +214,7 @@
     <string name="settings_language">অ্যাপের ভাষা</string>
     <string name="settings_language_system">ফোনের ভাষা</string>
     <string name="settings_storage">অস্থায়ী জায়গা</string>
+    <string name="settings_nothing_to_clear">খালি করার মতো কিছু নেই।</string>
     <string name="settings_reclaimable">%s খালি করা যাবে। যেসব এক্সপোর্ট আবার চালু করা যায় সেগুলো থাকবে।</string>
     <string name="settings_clear">খালি করুন</string>
     <string name="settings_history">সংস্করণের ইতিহাস রাখুন</string>

@@ -237,6 +237,7 @@
     <string name="settings_language">App language</string>
     <string name="settings_language_system">Follow the phone</string>
     <string name="settings_storage">Temporary storage</string>
+    <string name="settings_nothing_to_clear">Nothing to clear.</string>
     <string name="settings_reclaimable">%s can be cleared. Exports you can still resume are kept.</string>
     <string name="settings_clear">Clear</string>
     <string name="settings_history">Keep version history</string>

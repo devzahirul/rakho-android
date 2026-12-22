@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rakho.data.RakhoDatabase
@@ -43,6 +44,30 @@ class SettingsScreenTest {
         compose.onNodeWithText("Last 200 versions").assertIsSelected()
         compose.onNodeWithText("Last 50 versions").assertIsNotSelected()
         assertThat(graph.preferences.historyToKeep).isEqualTo(200)
+    }
+
+    private fun leftover(bytes: Int?) {
+        val exports = java.io.File(context.filesDir, "exports").apply { deleteRecursively() }
+        if (bytes != null) java.io.File(exports, "old-job").apply { mkdirs() }.resolve("part").writeBytes(ByteArray(bytes))
+        compose.setContent { RakhoTheme { SettingsScreen(graph) {} } }
+    }
+
+    private fun waitFor(text: String) =
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    fun `with no leftover export files there is nothing to clear`() {
+        leftover(null)
+        waitFor("Nothing to clear.")
+        assertThat(compose.onAllNodesWithText("Clear").fetchSemanticsNodes()).isEmpty()
+    }
+
+    @Test
+    fun `leftover files show their size and clearing removes them`() {
+        leftover(3 * 1024)
+        waitFor("3 KB can be cleared")
+        compose.onNodeWithText("Clear").performScrollTo().performClick()
+        waitFor("Nothing to clear.")
     }
 
     @Test
