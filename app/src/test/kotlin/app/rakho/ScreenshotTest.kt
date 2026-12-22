@@ -166,7 +166,7 @@ class ScreenshotTest(private val variant: Variant) {
     }
 
     @Test
-    fun settings(): Unit = shot("settings", text(R.string.settings_reclaimable, "1 KB")) { SettingsScreen(graph) {} }
+    fun settings(): Unit = shot("settings", text(R.string.settings_nothing_to_clear)) { SettingsScreen(graph) {} }
 
     // ---- Export progress and rescue -------------------------------------------------------
 

@@ -68,14 +68,15 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
         }
 
         Text(stringResource(R.string.settings_storage), style = MaterialTheme.typography.titleMedium)
-        if (reclaimable >= 0) {
+        if (reclaimable == 0L) Text(stringResource(R.string.settings_nothing_to_clear), color = Rakho.Muted)
+        if (reclaimable > 0) {
             Text(stringResource(R.string.settings_reclaimable, formatBytes(reclaimable)), color = Rakho.Muted)
             TextButton({
                 scope.launch {
                     withContext(Dispatchers.IO) { graph.sectionStore.cleanup(graph.exports.protectedJobIds()) }
                     reclaimable = withContext(Dispatchers.IO) { graph.sectionStore.reclaimableBytes(graph.exports.protectedJobIds()) }
                 }
-            }, enabled = reclaimable > 0) { Text(stringResource(R.string.settings_clear)) }
+            }) { Text(stringResource(R.string.settings_clear)) }
         }
 
         // Translation (issue #106) and offline speech (issue #112) models: what's here, and a way to free the space.
