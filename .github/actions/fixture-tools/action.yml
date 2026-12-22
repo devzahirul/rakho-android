@@ -18,8 +18,16 @@ runs:
         # The runner image's Microsoft repository is not needed here and has failed with 403
         # (issue #50); Ubuntu's own repositories provide everything installed below.
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-        for attempt in 1 2 3; do sudo apt-get update -qq && break; [ "$attempt" -eq 3 ] && exit 1; sleep 20; done
-        sudo apt-get install -y -qq --no-install-recommends ffmpeg libfribidi0
+        # Every attempt has a time limit: a stalled mirror once held a job here for 20 minutes
+        # until it was cancelled (issue #40).
+        for attempt in 1 2 3; do
+          if sudo timeout -k 10 90 apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq &&
+            sudo timeout -k 10 240 apt-get -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y -qq --no-install-recommends ffmpeg libfribidi0; then
+            break
+          fi
+          [ "$attempt" -eq 3 ] && exit 1
+          sleep 10
+        done
         ffmpeg -version | head -1
     - name: Install Python packages
       shell: bash

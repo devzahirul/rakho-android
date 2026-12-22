@@ -7,14 +7,19 @@
 #                 media checked by the independent verifier, app wiring
 #   fixture       the fixture generator, frame verifier and host rescue protocol
 #   build         lint, debug/preview/release builds, release hook scan, APK artifacts
-#   instrumented  connected tests on the oldest and newest supported Android releases
-#   e2e           standard and rescued exports on an emulator's real codecs, verified frame by frame
+#   e2e           every device test on the oldest and newest supported Android releases, in two
+#                 parts at once; exports from the emulator's real codecs verified frame by frame
+#   passed        one result for all of the above: the check branch protection requires
+#
+# Runs once per change (issue #40): on the pull request, then on main after the merge. For a
+# branch without a pull request, use Run workflow. Pull requests that can't affect a device skip
+# the emulators (tools/ci/needs_emulators.py).
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -29,6 +34,27 @@ env:
   PYTHON_VERSION: "3.13"
 
 jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      emulators: ${{ steps.decide.outputs.emulators }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # a pull request's merge commit and its first parent, the target branch
+      - name: Decide whether the emulators are needed
+        id: decide
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD | tee changed.txt
+            python3 tools/ci/needs_emulators.py < changed.txt | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          else
+            echo "emulators=true" | tee -a "$GITHUB_OUTPUT"
+          fi
+
   wrapper:
     name: Gradle wrapper is genuine
     runs-on: ubuntu-24.04
@@ -86,7 +112,9 @@ jobs:
       - name: Every @Test method is void
         # JUnit rejects a whole class when a test method returns a value; this twice disabled
         # device tests silently until the emulator job ran (issue #84). Seconds, not 40 minutes.
-        run: python3 tools/ci/check_test_methods.py
+        run: |
+          python3 tools/ci/check_test_methods.py
+          python3 tools/ci/device_tests.py check
       - uses: ./.github/actions/gradle-setup
         with:
           java-version: ${{ env.JAVA_VERSION }}
@@ -196,58 +224,17 @@ jobs:
             app/build/outputs/apk/preview/app-preview.apk
           retention-days: 30
 
-  instrumented:
-    name: Instrumented tests (API ${{ matrix.api }})
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [29, 36] # oldest and newest supported releases
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/emulator-host
-      - uses: ./.github/actions/gradle-setup
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-      - name: Build test APKs
-        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
-      - name: Connected tests (end-to-end export class runs in the e2e job)
-        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
-        with:
-          api-level: ${{ matrix.api }}
-          arch: x86_64
-          target: ${{ matrix.api >= 34 && 'google_apis' || 'default' }}
-          disable-animations: true
-          disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest,app.rakho.MlKitSpeechDeviceTest,app.rakho.VoskSpeechDeviceTest
-      - name: Check the tests ran
-        # Gradle reports success even when the APK never installed and no test ran (issue #77).
-        run: >
-          python3 tools/ci/assert_tests_ran.py
-          --expect-class app.rakho.AppSmokeTest --expect-class app.rakho.media.AacPrimingDeviceTest
-          '**/build/outputs/androidTest-results/**/*.xml'
-      - name: Explain failures
-        if: failure()
-        run: python3 tools/ci/print_test_failures.py '**/build/outputs/androidTest-results/**/*.xml'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: instrumented-${{ matrix.api }}-reports
-          path: |
-            */build/reports/androidTests/
-            */build/outputs/androidTest-results/
-          retention-days: 14
-
   e2e:
-    name: End-to-end export on emulator (API ${{ matrix.api }})
+    name: Device tests and exports (API ${{ matrix.api }}, part ${{ matrix.part }})
+    needs: changes
+    if: needs.changes.outputs.emulators == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 36]
+        api: [29, 36] # oldest and newest supported releases
+        part: [1, 2] # tools/ci/device_tests.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/emulator-host
@@ -264,7 +251,7 @@ jobs:
           bash tools/fixture/make_device_clips.sh fixtures/e2e
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
-      - name: Standard and rescued exports on the emulator
+      - name: Device tests and exports on the emulator
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
           api-level: ${{ matrix.api }}
@@ -273,72 +260,13 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash tools/ci/emulator_export.sh fixtures/e2e evidence
+          script: E2E_PART=${{ matrix.part }} bash tools/ci/emulator_export.sh fixtures/e2e evidence
       - name: Verify every exported frame, join and click
-        run: |
-          status=0
-          for f in evidence/standard-*.mp4 evidence/rescued.mp4; do
-            python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
-            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
-          done
-          # The sheet's real qualities, checked at the size they display (issue #47).
-          for q in 720p 1080p; do
-            f=evidence/portrait-$q.mp4
-            python tools/fixture/verify.py "$f" --profile "$q-avc" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
-            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
-          done
-          # Every source orientation and shape in every canvas (issue #68).
-          # Written to a file first: without pipefail, "| tee" would hide the checker's exit status.
-          python tools/fixture/orientation.py check-manifest evidence/orientation.json > evidence/orientation.txt || status=1
-          tee -a "$GITHUB_STEP_SUMMARY" < evidence/orientation.txt
-          # HDR (issue #65). Where the device converted it: 8-bit, not tagged HDR, far from the
-          # washed-out picture. Where it can't, HdrExportTest asserted the early, clear failure.
-          if head -1 evidence/hdr-result.txt | grep -qx converted; then
-            python tools/fixture/hdr_check.py check evidence/hdr-export.mp4 --source fixtures/e2e/hdr-hlg.mp4 > evidence/hdr.txt || status=1
-          else
-            { echo "HDR: this emulator can't convert HDR; the export stopped before rendering:"; cat evidence/hdr-result.txt; } > evidence/hdr.txt
-          fi
-          tee -a "$GITHUB_STEP_SUMMARY" < evidence/hdr.txt
-          # Five audio formats in one export (issue #66): a click within one frame of every flash,
-          # and silence while clip 3 (no audio track, 15-24 s) plays.
-          python tools/fixture/verify.py evidence/audio-edges.mp4 --silent 15:24 --json evidence/audio-edges.json > evidence/audio-edges.txt || status=1
-          tee -a "$GITHUB_STEP_SUMMARY" < evidence/audio-edges.txt
-          # Smaller file (issue #87): HEVC at the same size, every frame checked, and its video
-          # within the half bitrate that makes the file smaller.
-          # Android 10 has no HEVC encoder: SmallerFileExportTest asserted the switch is disabled.
-          # From Android 11 the platform ships one, so the export must have run.
-          if head -1 evidence/smaller-result.txt | grep -qx unsupported; then
-            echo "Smaller file: no HEVC encoder on API $(cat evidence/sdk.txt); the switch is disabled." | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$(cat evidence/sdk.txt)" -ge 30 ]; then echo "::error::API 30+ should have an HEVC encoder"; status=1; fi
-          else
-            read -r hevc_id _ < <(sed -n 2p evidence/smaller-result.txt)
-            read -r avc_id _ < <(sed -n 3p evidence/smaller-result.txt)
-            for pair in "smaller-hevc:$hevc_id" "smaller-avc:$avc_id"; do
-              f=evidence/${pair%%:*}.mp4 id=${pair#*:}
-              python tools/fixture/verify.py "$f" --profile "${id%%-*}-${id##*-}" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
-              tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
-            done
-            # The size promise is the bitrate: camera video fills whatever it is given, so the HEVC
-            # video must stay within its requested (half) bitrate. The fixture's simple picture needs
-            # less than either target, so an H.264-vs-HEVC size race here would measure the
-            # emulator's software encoders, not the setting; it is reported, not gated.
-            read -r _ hevc_target < <(sed -n 2p evidence/smaller-result.txt)
-            hevc_video=$(ffprobe -v error -select_streams v:0 -show_entries stream=bit_rate -of csv=p=0 evidence/smaller-hevc.mp4)
-            avc_video=$(ffprobe -v error -select_streams v:0 -show_entries stream=bit_rate -of csv=p=0 evidence/smaller-avc.mp4)
-            echo "Smaller file at $(head -1 evidence/smaller-result.txt): HEVC video $((hevc_video / 1000)) kbps (asked $((hevc_target / 1000))), H.264 video $((avc_video / 1000)) kbps" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [ "$hevc_video" -gt $((hevc_target * 115 / 100)) ]; then echo "::error::HEVC video exceeds its requested bitrate by more than 15%"; status=1; fi
-          fi
-          # Automatic captions on this emulator (issue #107): recognised words, or why not.
-          {
-            echo "### Speech recognition"; cat evidence/speech-result.txt 2>/dev/null || echo "no result"
-            echo "### Offline speech recognition (Vosk)"; cat evidence/vosk-result.txt 2>/dev/null || echo "no result"
-            cat evidence/rescue.json
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit $status
+        run: E2E_PART=${{ matrix.part }} bash tools/ci/verify_exports.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: e2e-${{ matrix.api }}-evidence
+          name: e2e-${{ matrix.api }}-part-${{ matrix.part }}-evidence
           path: |
             evidence/
             */build/reports/androidTests/
@@ -350,6 +278,8 @@ jobs:
     # (mapper.ranchu: "!rcEnc->featureInfo()->hasReadColorBufferDma", issue #56), an emulator
     # defect, so exports are verified on API 29 and 36 and the nightly tracks the full suite here.
     # Measured before becoming required: 10 of 10 runs passed.
+    needs: changes
+    if: needs.changes.outputs.emulators == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -406,3 +336,16 @@ jobs:
         with:
           fail-on-severity: moderate
           comment-summary-in-pr: on-failure
+
+  passed:
+    name: CI passed
+    needs: [changes, wrapper, workflows, design, fixture, unit, integration, build, e2e, android17, dependency-review]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Every job this change needed passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 tools/ci/ci_passed.py

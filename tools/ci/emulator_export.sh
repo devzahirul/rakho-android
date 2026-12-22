@@ -7,11 +7,13 @@ fixture="$1"
 out="$2"
 pkg=app.rakho.debug
 remote=/data/local/tmp/rakho-fixture
-# The end-to-end classes: run by Gradle below, then required to have run (issue #77).
+# The classes to run, then required to have run (issue #77): one part of tools/ci/device_tests.py
+# when E2E_PART is set, otherwise every part.
 # E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
-classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest,app.rakho.MlKitSpeechDeviceTest,app.rakho.VoskSpeechDeviceTest}
+classes=${E2E_CLASSES:-$(python3 tools/ci/device_tests.py classes ${E2E_PART:+"$E2E_PART"})}
+runs() { [[ ",$classes," == *",app.rakho.$1,"* ]]; }
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
@@ -39,15 +41,28 @@ expect=()
 for c in ${classes//,/ }; do expect+=(--expect-class "${c%%#*}"); done
 python3 tools/ci/assert_tests_ran.py "${expect[@]}" '*/build/outputs/androidTest-results/**/*.xml'
 
+# The :media module's own device tests, once: with part 1, or when every part runs here. They are a
+# separate Gradle run because the class filter above can't name another module's classes.
+if [ -z "${E2E_CLASSES:-}" ] && [ "${E2E_PART:-1}" = "1" ]; then
+  if ! ./gradlew --console=plain :media:connectedDebugAndroidTest; then
+    python3 tools/ci/print_test_failures.py 'media/build/outputs/androidTest-results/**/*.xml'
+    exit 1
+  fi
+  python3 tools/ci/assert_tests_ran.py --expect-class app.rakho.media.AacPrimingDeviceTest 'media/build/outputs/androidTest-results/**/*.xml'
+fi
+
 if [ "${E2E_PULL:-1}" = "0" ]; then exit 0; fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
-names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4 audio-edges.mp4 audio-short.mp4"
-for name in $names rescue.json smaller-result.txt; do
-  adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
-done
+# Each file is pulled when the test that writes it ran in this part.
+pull() { adb exec-out run-as "$pkg" cat "files/e2e/$1" > "$out/$1"; }
+names=""
+if runs ExportEndToEndTest; then names="$names standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4"; pull rescue.json; fi
+if runs PortraitQualityExportTest; then names="$names portrait-720p.mp4 portrait-1080p.mp4"; fi
+if runs AudioEdgeExportTest; then names="$names audio-edges.mp4 audio-short.mp4"; fi
 for name in $names; do
+  pull "$name"
   # A real MP4 has an ftyp box at offset 4; anything else is an error message, not a video.
   if [ "$(head -c 8 "$out/$name" | tail -c 4)" != "ftyp" ]; then
     echo "::error::$name pulled from the device is not an MP4: $(head -c 200 "$out/$name")"
@@ -55,21 +70,22 @@ for name in $names; do
   fi
 done
 # Orientation matrix (issue #68): the manifest names every export to check.
-adb exec-out run-as "$pkg" cat files/e2e/orientation.json > "$out/orientation.json"
-for name in $(python3 -c 'import json,sys; print(" ".join(c["file"] for c in json.load(open(sys.argv[1]))))' "$out/orientation.json"); do
-  adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
-done
+if runs OrientationMatrixExportTest; then
+  pull orientation.json
+  for name in $(python3 -c 'import json,sys; print(" ".join(c["file"] for c in json.load(open(sys.argv[1]))))' "$out/orientation.json"); do pull "$name"; done
+fi
 # HDR (issue #65): the result says whether this device converted it; the export only exists then.
-adb exec-out run-as "$pkg" cat files/e2e/hdr-result.txt > "$out/hdr-result.txt"
-if head -1 "$out/hdr-result.txt" | grep -qx converted; then
-  adb exec-out run-as "$pkg" cat files/e2e/hdr-export.mp4 > "$out/hdr-export.mp4"
+if runs HdrExportTest; then
+  pull hdr-result.txt
+  if head -1 "$out/hdr-result.txt" | grep -qx converted; then pull hdr-export.mp4; fi
 fi
 # Smaller file (issue #87): the exports only exist where the device has an HEVC encoder.
-if ! head -1 "$out/smaller-result.txt" | grep -qx unsupported; then
-  for name in smaller-hevc.mp4 smaller-avc.mp4; do adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"; done
+if runs SmallerFileExportTest; then
+  pull smaller-result.txt
+  if ! head -1 "$out/smaller-result.txt" | grep -qx unsupported; then pull smaller-hevc.mp4; pull smaller-avc.mp4; fi
 fi
-adb exec-out run-as "$pkg" cat files/e2e/speech-result.txt > "$out/speech-result.txt" || true
-adb exec-out run-as "$pkg" cat files/e2e/vosk-result.txt > "$out/vosk-result.txt" || true
+if runs MlKitSpeechDeviceTest; then pull speech-result.txt || true; fi
+if runs VoskSpeechDeviceTest; then pull vosk-result.txt || true; fi
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true
 ls -la "$out"

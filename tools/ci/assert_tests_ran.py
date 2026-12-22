@@ -25,6 +25,7 @@ def check(patterns: list[str], minimum: int, expected: list[str]) -> tuple[bool,
         return False, f"no test reports match {' '.join(patterns)}: no test ran"
     ran = failed = skipped = 0
     classes: set[str] = set()
+    seconds: dict[str, float] = {}
     for path in files:
         try:
             root = ET.parse(path).getroot()
@@ -35,10 +36,15 @@ def check(patterns: list[str], minimum: int, expected: list[str]) -> tuple[bool,
                 skipped += 1
                 continue
             ran += 1
-            classes.add(case.get("classname") or "")
+            name = case.get("classname") or ""
+            classes.add(name)
+            seconds[name] = seconds.get(name, 0.0) + float(case.get("time") or 0)
             if case.find("failure") is not None or case.find("error") is not None:
                 failed += 1
     summary = f"{ran} test(s) ran, {failed} failed, {skipped} skipped, {len(files)} report(s)"
+    # Shows how evenly tools/ci/device_tests.py splits the work between emulators.
+    slowest = sorted(seconds.items(), key=lambda item: -item[1])
+    print("Slowest device tests: " + ", ".join(f"{name.rsplit('.', 1)[-1]} {time:.0f}s" for name, time in slowest))
     problems = []
     if ran < minimum:
         problems.append(f"expected at least {minimum} test(s) to run")

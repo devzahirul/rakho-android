@@ -8,9 +8,9 @@ A local video editor for creators who need to finish an export after a problem w
 
 ## Build, test and try it
 
-- **Preview APK for testers:** every push publishes [rakho-preview.apk](https://github.com/jowelAIUB/rakho-android/releases/download/preview/rakho-preview.apk) (Android 10 or later). Report problems with the **Preview feedback** issue form.
+- **Preview APK for testers:** every merge publishes [rakho-preview.apk](https://github.com/jowelAIUB/rakho-android/releases/download/preview/rakho-preview.apk) (Android 10 or later). Report problems with the **Preview feedback** issue form.
 - **Build:** `./gradlew assembleDebug` with JDK 21. Versions and the support policy are in [docs/build-and-support.md](docs/build-and-support.md).
-- **Tests and CI:** unit, Robolectric, instrumented and emulator end-to-end layers are described in [docs/ci-cd.md](docs/ci-cd.md).
+- **Tests and CI:** unit, Robolectric and emulator layers are described in [docs/ci-cd.md](docs/ci-cd.md).
 - **Reference media:** the [Dhaka Diaries fixture and frame verifier](tools/fixture/README.md), and the [host proof of Export Rescue](docs/export-rescue-proof.md).
 
 ## Try the recovery flow in the design demo

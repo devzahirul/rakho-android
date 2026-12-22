@@ -1,8 +1,9 @@
 # Tester builds. Every push to main publishes an installable APK to the rolling "preview"
 # prerelease, so the newest build of merged code is always at:
 #   https://github.com/<owner>/<repo>/releases/download/preview/rakho-preview.apk
-# The same APK is attached to the workflow run as an artifact. Pushes to development branches
-# build and attach an APK too, but never touch the release: testers only get merged code.
+# The same APK is attached to the workflow run as an artifact. Pull requests get theirs from CI's
+# "Lint and builds" job; for any other branch, use Run workflow, which attaches an APK but never
+# touches the release: testers only get merged code.
 #
 # Optional repository secrets for a stable signature (each preview then installs over the
 # last): RAKHO_PREVIEW_KEYSTORE_BASE64, RAKHO_PREVIEW_STORE_PASSWORD, RAKHO_PREVIEW_KEY_ALIAS,
@@ -12,7 +13,7 @@ name: Preview APK
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
