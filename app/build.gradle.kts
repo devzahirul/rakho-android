@@ -71,7 +71,23 @@ android {
             matchingFallbacks += "release"
             signingConfig = if (previewKeystore != null) signingConfigs.getByName("preview") else signingConfigs.getByName("debug")
         }
+        // Only for device tests: libraries shrunk by the release rules, Rakho's own code kept so
+        // the tests can call it. Faults that shrinking causes in a library show up here.
+        create("shrunk") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".shrunk"
+            matchingFallbacks += "release"
+            proguardFile("proguard-shrunk-app.pro")
+            testProguardFiles("proguard-shrunk-tests.pro")
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
+
+    // Device tests run on the debug build, which isn't shrunk. -Prakho.testBuildType=shrunk runs
+    // them on the build above (issue #44).
+    testBuildType = (findProperty("rakho.testBuildType") as String?) ?: "debug"
+    // The device tests compile against the debug hooks. This build is never published.
+    sourceSets.getByName("shrunk").kotlin.directories += "src/debug/kotlin"
 
     // Preview uses the release build hooks: no failure injection.
     sourceSets.getByName("preview").kotlin.directories += "src/release/kotlin"
