@@ -210,7 +210,7 @@ fun EditorScreen(
                     Tool.TRANSLATE -> {
                         val downloaded by produceState<Set<String>?>(null) { value = vm.downloadedLanguages() }
                         TranslateSheet(graph.translation.languages, downloaded, t.captionLanguage, t.captionLanguages,
-                            hasHandEdits = t.captions.any { it.edited.isNotEmpty() }, running = s.translating, failed = s.translateFailed,
+                            hasHandEdits = t.captions.any { it.edited.isNotEmpty() }, running = s.translating, failed = s.translateFailed, error = s.translateError,
                             untranslated = s.untranslated, onTranslate = vm::translateCaptions, onCancel = vm::cancelTranslation)
                         // Close once a run finishes cleanly; stay open to show a failure.
                         LaunchedEffect(s.done) { if (s.done == EditDone.TRANSLATED) tool = null }

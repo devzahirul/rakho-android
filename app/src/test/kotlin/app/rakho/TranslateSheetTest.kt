@@ -32,11 +32,11 @@ class TranslateSheetTest {
     private val runs = mutableListOf<List<Any>>()
     private var cancelled = 0
 
-    private fun show(running: Progress? = null, failed: String? = null, untranslated: Int = 0, hasHandEdits: Boolean = false, captionLanguage: String? = "en") {
+    private fun show(running: Progress? = null, failed: String? = null, error: Boolean = false, untranslated: Int = 0, hasHandEdits: Boolean = false, captionLanguage: String? = "en") {
         compose.setContent {
             RakhoTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TranslateSheet(listOf("bn", "en", "es", "hi", "ja"), setOf("es"), captionLanguage, listOf("hi"), hasHandEdits, running, failed, untranslated,
+                    TranslateSheet(listOf("bn", "en", "es", "hi", "ja"), setOf("es"), captionLanguage, listOf("hi"), hasHandEdits, running, failed, error, untranslated,
                         onTranslate = { f, t, w, r -> runs += listOf(f, t, w, r) }, onCancel = { cancelled++ })
                 }
             }
@@ -94,5 +94,13 @@ class TranslateSheetTest {
         show(failed = "hi", untranslated = 2)
         compose.onNodeWithText("हिन्दी couldn't be downloaded. Connect to Wi-Fi, or turn off Wi-Fi only.").assertExists()
         compose.onNodeWithText("2 captions couldn't be translated and kept their original text.").assertExists()
+    }
+
+    @Test
+    fun `an engine that can't run says so and can be tried again`() {
+        show(error = true)
+        compose.onNodeWithText("Captions couldn't be translated this time. Try again.").assertExists()
+        compose.onNodeWithTag("translate_es").performScrollTo().performClick()
+        compose.onNodeWithText("Translate into 1 language").performScrollTo().assertIsEnabled()
     }
 }
