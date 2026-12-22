@@ -1,6 +1,7 @@
 package app.rakho.data
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -123,3 +124,6 @@ data class SectionEntity(
     val fileName: String,
     val committedAtMs: Long,
 )
+
+/** An export job and the name of the project it exports. */
+data class NamedExportJob(@Embedded val job: ExportJobEntity, val projectName: String)
