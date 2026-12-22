@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
+/** One export in the Exports list: the job, its project's name and what it makes. */
+data class ExportListing(val job: ExportJob, val projectName: String, val profile: OutputProfile)
+
 /** Durable export jobs. Every state change goes through [JobReducer] inside one transaction. */
 class ExportRepository(
     private val db: RakhoDatabase,
@@ -51,7 +54,10 @@ class ExportRepository(
 
     fun observe(jobId: String): Flow<ExportJob?> = dao.observe(jobId).map { it?.toDomain() }
 
-    fun observeAll(): Flow<List<ExportJob>> = dao.observeAll().map { list -> list.map { it.toDomain() } }
+    /** Every job as the Exports list shows it, newest first. */
+    fun observeAll(): Flow<List<ExportListing>> = dao.observeAll().map { list ->
+        list.map { ExportListing(it.job.toDomain(), it.projectName, JSON.decodeFromString(OutputProfile.serializer(), it.job.profileJson)) }
+    }
 
     suspend fun unfinished(): List<ExportJob> = dao.unfinished().map { it.toDomain() }
 

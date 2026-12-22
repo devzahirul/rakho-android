@@ -10,6 +10,7 @@ import app.rakho.domain.render.OutputProfile
 import app.rakho.domain.render.Quality
 import app.rakho.domain.time.FrameRange
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -42,6 +43,18 @@ class ExportRepositoryTest {
         assertThat(second.job.id).isEqualTo("job-1")
         // A different profile is a different job.
         assertThat(exports.startOrGet("job-3", "a1", "p1", revision, OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16), 1200, true).created).isTrue()
+    }
+
+    @Test
+    fun `the list names each job's project and profile, newest first`(): Unit = runTest {
+        val other = ProjectRepository(db, clock).create("p2", "Eid at home", timelineOf(300)).revision.id
+        val small = OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16, smaller = true)
+        exports.startOrGet("job-1", "a1", "p1", revision, profile, 1200, true)
+        clock.now += 1_000
+        exports.startOrGet("job-2", "a1", "p2", other, small, 300, true)
+        val list = exports.observeAll().first()
+        assertThat(list.map { Triple(it.job.id, it.projectName, it.profile) })
+            .containsExactly(Triple("job-2", "Eid at home", small), Triple("job-1", "Dhaka Diaries", profile)).inOrder()
     }
 
     @Test

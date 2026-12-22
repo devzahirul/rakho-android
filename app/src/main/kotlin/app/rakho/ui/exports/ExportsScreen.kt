@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.rakho.AppGraph
 import app.rakho.R
-import app.rakho.domain.export.ExportJob
+import app.rakho.data.ExportListing
+import app.rakho.domain.render.OutputProfile
+import androidx.compose.ui.text.style.TextOverflow
 import app.rakho.domain.export.JobState
 import app.rakho.ui.theme.Rakho
 import java.text.DateFormat
@@ -63,21 +65,29 @@ fun ExportsScreen(graph: AppGraph, onOpen: (String) -> Unit) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (f in Filter.entries) FilterChip(filter == f, { filter = f }, label = { Text(stringResource(f.label)) })
         }
-        val shown = jobs.orEmpty().filter { filter.states == null || it.state in filter.states!! }
+        val shown = jobs.orEmpty().filter { filter.states == null || it.job.state in filter.states!! }
         if (jobs != null && jobs!!.isEmpty()) Text(stringResource(R.string.exports_empty), color = Rakho.Muted)
         LazyColumn {
-            items(shown, key = { it.id }) { job -> JobRow(job) { onOpen(job.id) } }
+            items(shown, key = { it.job.id }) { e -> JobRow(e) { onOpen(e.job.id) } }
         }
     }
 }
 
 @Composable
-private fun JobRow(job: ExportJob, onClick: () -> Unit) {
+private fun JobRow(export: ExportListing, onClick: () -> Unit) {
+    val job = export.job
+    val profile = export.profile
+    // "1080p · Smaller file · Dec 1, 2026, 10:30 AM"
+    val details = listOfNotNull(
+        "${minOf(profile.width, profile.height)}p",
+        if (profile.videoMime == OutputProfile.HEVC) stringResource(R.string.export_smaller) else null,
+        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(job.updatedAtMs)),
+    ).joinToString(" · ")
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(job.profileId, style = MaterialTheme.typography.titleMedium)
-            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(job.updatedAtMs)), color = Rakho.Muted,
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(export.projectName, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+            Text(details, color = Rakho.Muted,
                 style = MaterialTheme.typography.bodyMedium)
         }
         val color = when (job.state) {

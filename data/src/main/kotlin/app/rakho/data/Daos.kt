@@ -123,8 +123,9 @@ interface ExportDao {
     @Query("SELECT * FROM export_jobs WHERE id = :id")
     fun observe(id: String): Flow<ExportJobEntity?>
 
-    @Query("SELECT * FROM export_jobs ORDER BY updatedAtMs DESC")
-    fun observeAll(): Flow<List<ExportJobEntity>>
+    /** Every job with its project's name, newest first. */
+    @Query("SELECT j.*, p.name AS projectName FROM export_jobs j JOIN projects p ON p.id = j.projectId ORDER BY j.updatedAtMs DESC")
+    fun observeAll(): Flow<List<NamedExportJob>>
 
     /** The job, if any, for this project, revision and profile that is not finished. Makes duplicate taps idempotent. */
     @Query(

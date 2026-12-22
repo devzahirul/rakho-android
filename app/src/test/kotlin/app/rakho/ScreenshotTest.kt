@@ -162,7 +162,7 @@ class ScreenshotTest(private val variant: Variant) {
         seedJob("done", false, JobEvent.BeginChecks("a1"), JobEvent.ChecksPassed("a1"), JobEvent.SectionVerified("a1", 1200),
             JobEvent.VideoComplete("a1"), JobEvent.Assembled("a1"), JobEvent.Published("a1", "content://media/1", 42_000_000))
         seedJob("failed", true, JobEvent.BeginChecks("a1"), JobEvent.Failed("a1", JobFailure(FailureKind.DECODE_ERROR, frame = 1020)))
-        shot("exports", "1080x1920") { ExportsScreen(graph) {} }
+        shot("exports", "Dhaka Diaries") { ExportsScreen(graph) {} }
     }
 
     @Test
