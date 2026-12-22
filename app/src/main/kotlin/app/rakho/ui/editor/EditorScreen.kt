@@ -204,7 +204,8 @@ fun EditorScreen(
                     }
                     Tool.AUTO_CAPTIONS -> {
                         val languages by produceState<List<Pair<java.util.Locale, app.rakho.speech.SpeechAvailability>>?>(null) { value = vm.speechLanguages() }
-                        AutoCaptionSheet(languages, t.captions.isNotEmpty(), s.autoCaptioning, s.autoFailure, onStart = vm::autoCaption, onCancel = vm::cancelAutoCaption)
+                        AutoCaptionSheet(languages, t.captions.isNotEmpty(), s.autoCaptioning, s.autoFailure,
+                            onStart = vm::autoCaption, onCancel = vm::cancelAutoCaption, failureDetail = s.autoFailureDetail)
                         LaunchedEffect(s.done) { if (s.done == EditDone.AUTO_CAPTIONED) tool = null }
                     }
                     Tool.TRANSLATE -> {

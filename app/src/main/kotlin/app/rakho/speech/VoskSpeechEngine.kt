@@ -10,6 +10,7 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Offline speech recognition on any phone with Vosk (issue #112): one small model per
@@ -61,24 +62,36 @@ class VoskSpeechEngine(context: Context) : SpeechEngine {
 
 /**
  * Google's on-device engine where the phone has it (better quality), Vosk everywhere else
- * (issue #112). The choice is made per language and remembered for its download and run.
+ * (issue #112). The choice is made per language and remembered for its download and run. If the
+ * first engine says it can but then fails, [useAnother] moves that language to the second for as
+ * long as the app runs (issue #46).
  */
 class CompositeSpeechEngine(private val primary: SpeechEngine, private val fallback: SpeechEngine) : SpeechEngine {
-    private val chosen = HashMap<Locale, SpeechEngine>()
+    private val chosen = ConcurrentHashMap<Locale, SpeechEngine>()
+    private val primaryFailed: MutableSet<Locale> = ConcurrentHashMap.newKeySet()
 
     private suspend fun pick(locale: Locale): Pair<SpeechEngine, SpeechAvailability> {
-        val first = try { primary.availability(locale) } catch (e: Exception) {
+        val first = if (locale in primaryFailed) SpeechAvailability.UNAVAILABLE else try { primary.availability(locale) } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             SpeechAvailability.UNAVAILABLE
         }
         val pair = if (first != SpeechAvailability.UNAVAILABLE) primary to first else fallback to fallback.availability(locale)
-        synchronized(chosen) { chosen[locale] = pair.first }
+        chosen[locale] = pair.first
         return pair
     }
 
-    private suspend fun engine(locale: Locale) = synchronized(chosen) { chosen[locale] } ?: pick(locale).first
+    private suspend fun engine(locale: Locale) = chosen[locale] ?: pick(locale).first
 
     override suspend fun availability(locale: Locale) = pick(locale).second
     override suspend fun download(locale: Locale, onProgress: (Long, Long?) -> Unit) = engine(locale).download(locale, onProgress)
     override suspend fun transcribe(audio: File, locale: Locale, onHeard: (String) -> Unit) = engine(locale).transcribe(audio, locale, onHeard)
+
+    override suspend fun useAnother(locale: Locale): Boolean {
+        val current = engine(locale)
+        if (current.useAnother(locale)) return true
+        if (current !== primary || fallback.availability(locale) == SpeechAvailability.UNAVAILABLE) return false
+        primaryFailed += locale
+        chosen[locale] = fallback
+        return true
+    }
 }

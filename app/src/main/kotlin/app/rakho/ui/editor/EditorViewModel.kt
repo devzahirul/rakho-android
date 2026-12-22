@@ -88,6 +88,8 @@ data class EditorState(
     val autoCaptioning: app.rakho.speech.AutoCaptions.Progress? = null,
     /** Why the last automatic captioning stopped. */
     val autoFailure: AutoCaptionFailure? = null,
+    /** How it failed, as exception names and codes, to read out or screenshot. */
+    val autoFailureDetail: String? = null,
 )
 
 /** A caption open for typing on the preview. [id] is null for a new caption. */
@@ -349,7 +351,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     fun autoCaption(locale: java.util.Locale, replace: Boolean) {
         if (autoJob?.isActive == true) return
         player.pause()
-        _state.update { it.copy(autoFailure = null) }
+        _state.update { it.copy(autoFailure = null, autoFailureDetail = null) }
         autoJob = viewModelScope.launch {
             try {
                 val t = history.current
@@ -370,14 +372,15 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 _state.update { it.copy(autoFailure = AutoCaptionFailure.UNAVAILABLE) }
             } catch (e: app.rakho.speech.AutoCaptions.Failure.NoSpeech) {
                 _state.update { it.copy(autoFailure = AutoCaptionFailure.NO_SPEECH) }
+            } catch (e: app.rakho.speech.AutoCaptions.Failure.Stopped) {
+                android.util.Log.w(TAG, "auto captions failed: ${e.detail}")
+                val offline = e.step == app.rakho.speech.AutoCaptions.Step.DOWNLOAD
+                _state.update { it.copy(autoFailure = if (offline) AutoCaptionFailure.DOWNLOAD else AutoCaptionFailure.ERROR, autoFailureDetail = e.detail) }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                android.util.Log.w(TAG, "auto captions failed: ${e.javaClass.simpleName}")
-                _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR) }
-            } catch (e: LinkageError) {
-                // The recogniser's native library doesn't load on this phone: say so, don't crash.
-                android.util.Log.w(TAG, "auto captions failed: ${e.javaClass.simpleName}")
-                _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR) }
+                val detail = app.rakho.speech.AutoCaptions.describe(e)
+                android.util.Log.w(TAG, "auto captions failed: $detail")
+                _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR, autoFailureDetail = detail) }
             } finally {
                 _state.update { it.copy(autoCaptioning = null) }
             }
