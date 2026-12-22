@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -209,7 +211,7 @@ internal fun EditorTimeline(
             if (timeline.music == null) {
                 Row {
                     Spacer(Modifier.width(half))
-                    Box(Modifier.height(ROW_HEIGHT).border(1.dp, Rakho.Muted, RoundedCornerShape(6.dp))
+                    Box(Modifier.heightIn(min = ROW_HEIGHT).border(1.dp, Rakho.Muted, RoundedCornerShape(6.dp))
                         .clickable(onClick = onAddMusic).padding(horizontal = 10.dp).testTag("timeline_add_music"),
                         contentAlignment = Alignment.Center) {
                         Text(stringResource(R.string.music_add), style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -219,7 +221,7 @@ internal fun EditorTimeline(
             timeline.music?.let {
                 Row {
                     Spacer(Modifier.width(half))
-                    Box(Modifier.width(total).height(ROW_HEIGHT).background(Rakho.Action.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                    Box(Modifier.width(total).heightIn(min = ROW_HEIGHT).background(Rakho.Action.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
                         .clickable(onClick = onMusic).padding(horizontal = 6.dp).testTag("timeline_music"),
                         contentAlignment = Alignment.CenterStart) {
                         Text(stringResource(R.string.timeline_music), style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -257,6 +259,8 @@ private fun ClipStrip(
 ) {
     val shape = RoundedCornerShape(8.dp)
     val density = LocalDensity.current.density
+    // Room for the length above the speaker badge when the phone's text is large.
+    val clipHeight = CLIP_HEIGHT * LocalDensity.current.fontScale.coerceIn(1f, MAX_ROW_GROWTH)
     val slide by animateFloatAsState(offsetDp, label = "slide")
     val latestLift by rememberUpdatedState(onLift)
     val latestDrag by rememberUpdatedState(onDrag)
@@ -269,7 +273,7 @@ private fun ClipStrip(
         Sound.NONE -> stringResource(R.string.timeline_no_sound)
     }
     Box(
-        Modifier.width(width).height(CLIP_HEIGHT)
+        Modifier.width(width).height(clipHeight)
             .zIndex(if (lifted) 1f else 0f)
             .graphicsLayer {
                 // The held clip follows the finger exactly; the others glide aside.
@@ -308,7 +312,7 @@ private fun ClipStrip(
             }
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Rakho.Text, maxLines = 1,
-            modifier = Modifier.padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+            softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
         // Speaker badge: on, muted (orange) or no sound at all (grey).
         Icon(
             if (sound == Sound.ON) AudioIcons.On else AudioIcons.Off, contentDescription = null,
@@ -368,7 +372,10 @@ private fun CaptionBlock(cap: Caption, index: Int, selected: Boolean, timeline: 
             .testTag("caption_$index"),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(cap.text, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(horizontal = HANDLE + 2.dp))
+        // One line, as much as fits, then "…": a two-line caption used to show only its first line,
+        // and large text only the words before the first wrap.
+        Text(cap.text.replace('\n', ' '), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = HANDLE + 2.dp))
         if (selected) {
             for (start in listOf(true, false)) {
                 Box(
@@ -404,3 +411,5 @@ private val CLIP_HEIGHT = 64.dp
 private val ROW_HEIGHT = 28.dp
 private val CAPTION_ROW_HEIGHT = 40.dp
 private val HANDLE = 14.dp
+/** How much taller a clip gets with the phone's text size; the preview keeps the rest. */
+private const val MAX_ROW_GROWTH = 1.35f
